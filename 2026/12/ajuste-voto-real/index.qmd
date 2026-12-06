@@ -1,0 +1,273 @@
+---
+title: "Raking. Uso a posteriori"
+date: '2026-12-06'
+draft: false
+categories:
+  - "2026"
+  - estadística
+  - encuestas electorales
+  - MRP
+description: ''
+execute:
+  message: false
+  warning: false
+  echo: true
+format:
+  html:
+    toc: true
+    code-fold: true
+    code-summary: "Mostrar código"
+---
+
+
+
+```{r}
+#| label: setup
+source(here::here("2026/12/ajuste-voto-real/funciones.R"))
+e <- ejemplo()
+```
+
+Ahora en los periódicos se está enseñando mucho el cómo votaron los jóvenes, o las mujeres o quienes tienen estudios educativos. Obviamente no se puede saber a quién ha votado cada persona. El voto es secreto y los
+resultados solo se conocen por mesa, por municipio y por provincia. 
+
+Lo que se publica es una estimación que mezcla encuestas y resultados.
+
+Aquí cuento una forma sencilla de hacerlo, con sus supuestos a la vista. 
+
+
+Parto de dos estimaciones de intención de voto que había hecho, una usando el preelectoral del CIS (3584) y otra usando microdatos tras unir varias encuestas. En ambas hice estimación usando una cosa que se llama MRP, pero para este caso el método es lo de menos. El caso es partir de unas estimaciones dónde tienes % de voto a cada partido por provincia y digamos por grupo de edad. 
+
+
+
+## Ejemplo
+
+Tomo Granada y simplifico: dos grupos de edad y cuatro partidos. En una de mis estimaciones tenía
+esto, de % de voto, con PP, PSOE, VOX y el resto.
+
+```{r}
+#| label: ejemplo-semilla
+tabla_ejemplo("semilla")
+```
+
+En Granada, el PP sacó en la realidad  `r f1(e$pct_total_real["PP"])` % y no el
+`r f1(e$pct_total_semilla["PP"])` % que daba el modelo. VOX sacó el
+`r f1(e$pct_total_real["VOX"])` %, no el `r f1(e$pct_total_semilla["VOX"])` %.
+
+Pues lo que se suele hacer es simplemente ajustar esa tabla para que los % para cada partido totales sean los reales. 
+
+El ajuste es un *raking* (IPF) como el de los posts del MRP, pero sobre otra tabla: grupo de edad
+× partido. Los márgenes son dos:
+
+- **Filas:** cuántos votan en cada grupo. Lo dejo fijo. Supongo que en Granada jóvenes y mayores
+  votan en la misma proporción.
+- **Columnas:** los votos reales de cada partido en Granada.
+
+El IPF alterna los dos márgenes hasta que la tabla cuadra con ambos. En R se ve bien con dos
+`sweep()`: `sweep(tabla, 1, f, "*")` multiplica cada fila por el factor que le toca de `f` y
+`sweep(tabla, 2, f, "*")` hace lo propio con las columnas. Se repite el par hasta que cuadran los
+dos márgenes; aquí hacen falta `r e$iteraciones` vueltas:
+
+```{r}
+#| label: raking-sweep
+tabla <- e$semilla
+for (i in 1:e$iteraciones) {
+  # cada fila vuelve a sumar sus votantes; multiplicar la fila entera no toca
+  # el reparto entre partidos dentro del grupo
+  tabla <- sweep(tabla, 1, e$filas / rowSums(tabla), `*`)
+  # cada columna suma los votos reales del partido en Granada
+  tabla <- sweep(tabla, 2, e$objetivo / colSums(tabla), `*`)
+}
+# coincide exactamente con la tabla ajustada de abajo
+stopifnot(isTRUE(all.equal(unname(tabla), unname(e$ajustada))))
+```
+
+Queda así:
+
+```{r}
+#| label: ejemplo-ajustada
+tabla_ejemplo("ajustada")
+```
+
+El PP sube en los dos grupos y VOX baja en los dos. Entre los jóvenes, VOX sigue primero. Los
+cambios no son iguales en puntos. Lo que cambia igual en los dos grupos es la razón entre partidos.
+
+### Qué queda igual
+
+El ajuste hace cuadrar los votos de cada partido en la provincia aplicando a la razón entre dos
+partidos el mismo multiplicador en todas las celdas. Eso conserva los contrastes entre celdas
+medidos en razones: si la razón VOX/PP era el doble entre los jóvenes que entre los mayores,
+después seguirá siendo el doble, aunque cambien las diferencias en puntos porcentuales. El
+resultado electoral no sabe nada de edades: la relación entre edad y voto la pone la encuesta, no
+el ajuste.
+
+En fórmula, si $p_{ck}$ es la probabilidad de votar al partido $k$ en la celda $c$, el ajuste es
+
+$$
+p^*_{ck} = \frac{p_{ck} \, e^{\delta_k}}{\sum_j p_{cj} \, e^{\delta_j}},
+$$
+
+con un $\delta_k$ por partido y provincia, elegido para que los votos sumen lo real. Es sumar una
+constante al predictor lineal del modelo: el *logit shift* de Ghitza y Gelman.
+
+Que el raking de arriba y esta fórmula son lo mismo se ve en los factores de columna a los que
+llega el IPF. Al acabar, cada celda queda multiplicada por un factor de fila por uno de columna;
+el de fila no cambia el reparto dentro del grupo, así que solo importan los de columna:
+
+```{r}
+#| label: factores-columna
+# factor de columna que aplica el raking a cada partido, relativo al PP
+m <- tabla / e$semilla
+beta <- m[1, ] / m[1, 1]
+round(log(beta), 2)
+
+# una sola pasada con esos factores (la fórmula de arriba) da la misma tabla
+p <- prop.table(e$semilla, 1)
+p <- sweep(sweep(p, 2, beta, `*`), 1, rowSums(sweep(p, 2, beta, `*`)), `/`)
+stopifnot(isTRUE(all.equal(unname(p), unname(prop.table(tabla, 1)))))
+```
+
+Multiplicar la columna $k$ por $e^{\delta_k}$ es sumar $\delta_k = \log \beta_k$ al predictor
+lineal del partido $k$ en todos los grupos a la vez: esos son los $\delta_k$ de la fórmula. Con los
+números del ejemplo, el logit de VOX baja `r f2(-log(beta["VOX"]))` respecto al PP y el del Resto
+casi `r f2(-log(beta["Resto"]))`. El IPF no es otra cosa que el algoritmo para encontrar esos
+$\delta_k$ cuando además se quieren conservar los totales de fila.
+
+Una consecuencia: si la corrección es grande, el orden entre partidos dentro de un grupo puede
+cambiar —si el PP gana mucho respecto a VOX, puede pasar delante entre los jóvenes de alguna
+provincia—. La razón VOX/PP de cada celda tampoco se conserva: cambia por el mismo factor en todas
+las celdas de la provincia. Lo que se conserva es cómo se comparan esas razones entre celdas.
+Los porcentajes, no: el % del PP de un grupo depende también del peso del resto de partidos en ese
+grupo, así que los jóvenes pueden acabar con más % de PP que los mayores aunque el modelo dijera lo
+contrario.
+
+En los posts de MRP, para construir la tabla de postestratificación usé una librería especializada
+de raking, que permite raking con más dimensiones, etc., pero en esencia es lo mismo.
+
+## En el MRP de verdad
+
+En las estimaciones que tengo hago lo mismo pero para cada celda (provincia × sexo ×
+  edad × estudios × recuerdo de voto), dónde como tenía el total de población en esa celda y las proporciones estimadas según el modelo de voto, tengo el número de votantes estimado según el modelo a cada partido. 
+
+Un ejemplo con celdas de verdad. De las `r ejemplo_celdas()$n_celdas` celdas de la tabla de
+Granada del multiencuesta, estas seis (media de los 200 draws; las demás van igual). Cada fila es
+sexo × edad × estudios × recuerdo de voto, con su población, sus votantes estimados (participación
+homogénea, como antes) y el % de voto que le da el modelo a cada partido:
+
+```{r}
+#| label: celdas-antes
+tabla_celdas_granada("antes")
+```
+
+El ajuste añade a cada partido el mismo $\delta$ en todas las celdas de la provincia y repite la
+operación para cada draw. En Granada, de media, el logit del PP sube
+`r f2(ejemplo_celdas()$delta["PP"])`, el del PSOE `r f2(ejemplo_celdas()$delta["PSOE"])` y el de
+VOX baja `r f2(-ejemplo_celdas()$delta["VOX"])`; los partidos menores y el voto en blanco bajan
+mucho más, entre `r f2(-ejemplo_celdas()$delta["OTROS"])` y
+`r f2(-ejemplo_celdas()$delta["PODEMOS"])` (la excepción es Adelante Andalucía, que sube
+`r f2(ejemplo_celdas()$delta["AA"])`). La tabla queda:
+
+```{r}
+#| label: celdas-despues
+tabla_celdas_granada("despues")
+```
+
+El PP sube en las seis celdas —mucho donde el recuerdo era PP— y el que cae en todas es el Resto
+(los partidos menores y el voto en blanco). Donde VOX dominaba se queda casi igual: el shift es
+aditivo en el logit, no en puntos, así que las celdas casi decididas apenas se mueven, aunque el
+$\delta$ sea el mismo que en el resto. Lo que se conserva es la forma: el recuerdo PP sigue dejando
+la celda con más del 90 % de PP y el recuerdo VOX con más del 80 % de VOX. Las diferencias entre
+celdas las puso la encuesta; el resultado electoral solo fija el nivel de cada partido en la
+provincia.
+
+## Qué sale
+
+```{r}
+#| label: fig-edad
+#| fig-cap: "Voto por edad de los dos MRP, antes y después de ajustar al resultado del 29-N."
+knitr::include_graphics("fig_voto_edad.png")
+```
+
+Antes del ajuste, los dos modelos ponían a VOX primero entre los menores de 45. Después, el PP
+sube entre 6,5 y 8 puntos en los menores de 65 y entre 5 y 6 en los de 65 o más. VOX baja entre 3 y 7
+puntos, más entre los jóvenes. Entre los 18 y los 20 años, VOX
+queda en el `r cifra("cis", "VOX", "18-20")` % con el CIS y en el
+`r cifra("multi", "VOX", "18-20")` % con el multiencuesta. Antes del ajuste daban el
+`r cifra("cis", "VOX", "18-20", "antes")` % y el `r cifra("multi", "VOX", "18-20", "antes")` %.
+
+La forma se mantiene. VOX sigue sacando más entre los menores de 45 que entre los mayores, y el PP
+y el PSOE sacan más entre los mayores.
+
+Lo interesante es comparar los dos modelos: es una medida de cuánto depende el reparto por edad del
+punto de partida. Antes del ajuste diferían bastante entre los jóvenes —en VOX, unos
+`r dist_modelos("VOX", "18-20", "antes")` puntos entre los 18 y los 20—. Después la distancia baja
+a `r dist_modelos("VOX", "18-20", "despues")` puntos: los dos cuadran con los mismos votos
+provinciales, pero lo que depende de la forma de cada encuesta sigue ahí, y el ajuste no lo puede
+arreglar.
+
+### La provincia de Santa Cruz de Tenerife
+
+La misma figura para la provincia que engloba Tenerife, La Palma, La Gomera y El Hierro: el ajuste
+es idéntico, con las celdas de la provincia y sus votos reales. En Canarias además hay que decidir
+qué es cada lista: aquí CC va aparte (CCA), Frentes junta Sumar, Podemos y Nueva Canarias, y ASG y
+similares van a Otros.
+
+```{r}
+#| label: fig-edad-tenerife
+#| fig-cap: "Voto por edad en la provincia de Santa Cruz de Tenerife, antes y después de ajustar al resultado del 29-N."
+knitr::include_graphics("fig_voto_edad_tenerife.png")
+```
+
+Antes del ajuste los dos modelos discrepaban más que en la media nacional: el multiencuesta daba a
+VOX el `r cifra_tenerife("multi", "VOX", "18-20", "antes")` % entre los 18 y los 20 y el CIS el
+`r cifra_tenerife("cis", "VOX", "18-20", "antes")` %. Tras el ajuste cuentan casi lo mismo: PSOE
+primero entre los 18 y los 20, VOX primero de los 21 a los 34, y el PP por delante a partir de los
+45. CC, a la que el CIS daba un 6-7 % plano en todas las edades, sube hasta cerca del 10 %; el
+multiencuesta, que le daba un pico del `r cifra_tenerife("multi", "CCA", "55-64", "antes")` %
+entre los 55 y los 64, la baja un poco. Frentes, que el 29-N fue peor de lo que decían las
+encuestas, baja en todas las edades.
+
+```{r}
+#| label: tabla-edad
+tabla_edad()
+```
+
+Por sexo y por estudios, después del ajuste, los dos modelos también se acercan. Ojo al detalle:
+para el PP, la brecha entre mujeres y hombres tras el ajuste es de
+`r brecha_sexo("cis", "PP")` puntos con el CIS y de `r brecha_sexo("multi", "PP")` con el
+multiencuesta. Los porcentajes se parecen y aun así el signo de la brecha no concuerda:
+
+```{r}
+#| label: tabla-sexo
+tabla_grupo("sexo")
+```
+
+```{r}
+#| label: tabla-edu
+tabla_grupo("edu")
+```
+`
+
+## OJO
+
+- **Dentro de cada provincia, el ajuste conserva el contraste entre celdas en la razón de voto
+  entre dos partidos.** Corrige el total de cada partido en la
+  provincia aplicando el mismo multiplicador a las razones entre partidos en todas sus celdas. Si
+  el modelo se equivocaba en cómo vota cada edad, el error sigue ahí. Y al obtener el perfil
+  nacional por edad, ya no hay garantía de que se conserve ese contraste. Que los dos modelos se
+  parezcan tras el ajuste es buena señal, pero comparten parte de sus fuentes.
+
+- **Análisis ecológico**  Hay datos reales que se saben por mesa electoral, municipio , etc y se está usando el atlas de renta del INE, para ver que se ha votado en secciones más ricas o más pobres. Eso está bien, pero que en una sección rica se vote más al PP no implica necesariamente que los ricos de forma individual hayan votado al PP. La falacia ecológica sería deducir de ahí que las personas con mayor renta votaron más al PP; muchos medios lo están contando bien, diciendo expresamente secciones y no votantes.
+
+- **Inferencia ecológica**  Una línea de investigación que quiero seguir es ver si la información a nivel de mesa, voto real, junto con nivel de renta y las características demográficas de esa sección pueden aportar información a entender el voto individual. Ejemplo, si mi modelo de estimación de voto dio un alto porcentaje a vox para los jóvenes, pero luego resulta que en secciones de demografía más joven ese % de voto a vox estimado está muy lejos del real, la información de esa sección me está informando de que el modelo falla al predecir el resultado agregado de esas secciones. Con esto hay que tener mucho cuidado, y la línea de investigación iría hacia comprobarlo en elecciones anteriores, e incluso a ver si esta información de una elección anterior podría servir para construir priors informativas para un próximo modelo. Un matiz para no atribuir de más: un desajuste en secciones jóvenes puede venir del voto de los jóvenes, pero también de su participación, del voto de los otros grupos de la sección o de efectos territoriales; antes de señalar al modelo individual hay que separar esas fuentes.
+
+
+## Código
+
+| Script | Qué hace |
+|---|---|
+| `00_categorias.R` | correspondencia de partidos entre los modelos y el resultado |
+| `01_resultados_29n.R` | votos reales por provincia y categoría |
+| `02_ajuste.R` | ajuste draw a draw y por provincia; voto por edad, sexo y estudios |
+| `03_ejemplo_figuras.R` | el ejemplo de Granada (agregado y por celdas) y la figura |
+| `04_figura_tenerife.R` | la figura del voto por edad en la provincia de Santa Cruz de Tenerife |
+| `funciones.R` | tablas y cifras de este post |
