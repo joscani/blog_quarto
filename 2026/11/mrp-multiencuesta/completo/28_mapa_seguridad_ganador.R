@@ -22,8 +22,10 @@ colores <- c(PP = "#1D84CE", PSOE = "#E30613", VOX = "#5AC035", SUMAR = "#E5007D
 # VARIANTE=semilla_mn_gp (16 nov 2026): lee tabla_post y posterior_celdas_80 de esa
 # variante y escribe con el sufijo _semilla_mn_gp (no toca lo publicado)
 variante <- Sys.getenv("VARIANTE", "")
-stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp"))
+stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp", "semilla_mn_lr", "semilla_mn_lr_np24", "semilla_mn_lr_c24"))
 suf <- if (variante == "") "" else paste0("_", variante)
+# FUENTE=numpyro (18 nov 2026): salidas de 21 con FUENTE=numpyro (sufijo _numpyro)
+if (Sys.getenv("FUENTE", "stan") == "numpyro") suf <- paste0(suf, "_numpyro")
 # PART=70 (17 nov 2026): posterior_celdas_70 (participación del 23-J, 70,4 %);
 # por defecto, 80. Las salidas llevan el código de la participación.
 part_cod <- Sys.getenv("PART", "80")

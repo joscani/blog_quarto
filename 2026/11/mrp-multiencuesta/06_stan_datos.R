@@ -23,8 +23,15 @@ dir_proy <- "2026/11/mrp-multiencuesta"
 dir_datos <- file.path(dir_proy, "datos")
 source(file.path(dir_proy, "00_partidos.R")) # partidos_lv, rec_lv, territorio
 
-celdas_todas <- readRDS(file.path(dir_datos, "celdas_brms.rds"))
-tabla <- readRDS(file.path(dir_datos, "tabla_post_prov.rds"))
+celdas_todas <- readRDS(file.path(dir_datos, paste0("celdas_brms",
+  if (Sys.getenv("VARIANTE") == "semilla_mn") "_semilla_mn" else "", ".rds")))
+# VARIANTE=semilla_mn (15 nov 2026): tabla con semilla multinivel; escribe
+# datos_stan_semilla_mn.rds y no toca datos_stan.rds
+variante <- Sys.getenv("VARIANTE", "")
+stopifnot(variante %in% c("", "semilla_mn"))
+suf_var <- if (variante == "") "" else paste0("_", variante)
+tabla <- readRDS(file.path(dir_datos, if (variante == "semilla_mn")
+  "tabla_post_prov_semilla_mn_completo.rds" else "tabla_post_prov.rds"))
 prov_ccaa <- readRDS(file.path(dir_datos, "prov_ccaa.rds"))
 
 voto_lv <- setdiff(partidos_lv, "AC")
@@ -176,7 +183,7 @@ prep <- function(celdas, solo_cis) {
   # 3. Participación: celdas de 03_celdas.R. Se calibra a la participación del
   # 23-J entre residentes: votos emitidos / censo INE = 70,4 %
   # (2026/10/mrp-raking/datos/mun_23j.rds).
-  cp <- readRDS(file.path(dir_datos, "celdas_part.rds"))
+  cp <- readRDS(file.path(dir_datos, paste0("celdas_part", suf_var, ".rds")))
   if (solo_cis) {
     cp <- cp |> filter(casa == "CIS")
   }
@@ -290,6 +297,6 @@ saveRDS(
     lv_cis = cis$lv,
     voto_lv = voto_lv
   ),
-  file.path(dir_datos, "datos_stan.rds")
+  file.path(dir_datos, paste0("datos_stan", suf_var, ".rds"))
 )
-cat("\nguardado datos/datos_stan.rds\n")
+cat("\nguardado", file.path(dir_datos, paste0("datos_stan", suf_var, ".rds")), "\n")

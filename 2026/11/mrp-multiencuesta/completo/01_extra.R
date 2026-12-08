@@ -29,7 +29,11 @@ dir_proy <- here::here("2026/11/mrp-multiencuesta")
 dir_salida <- file.path(dir_proy, "completo", "datos")
 dir.create(dir_salida, showWarnings = FALSE, recursive = TRUE)
 
-enc <- readRDS(file.path(dir_proy, "datos", "encuestas.rds"))
+# CON_PENDIENTES=1: lee encuestas_con_pendientes.rds (01_armoniza.R) y escribe
+# encuestas_completo_con_pendientes.rds; los ficheros de siempre no se tocan
+con_pend <- Sys.getenv("CON_PENDIENTES") == "1"
+suf_pend <- if (con_pend) "_con_pendientes" else ""
+enc <- readRDS(file.path(dir_proy, "datos", paste0("encuestas", suf_pend, ".rds")))
 
 # ficheros y variable de intención directa de cada estudio (como 01_armoniza.R)
 ficheros <- tribble(
@@ -46,6 +50,13 @@ ficheros <- tribble(
   "MIC sep"        , "descargas/microdatos-2026-09/microdatos-septiembre-2026.sav"                          , "intencion_voto_raw",
   "Ateneo jun"     , "descargas/atdt-dat-expresidentes-corrupcion.csv"                                      , "intencion"
 )
+# pendientes de revisar: no están en encuestas.rds (ver encuestas_pendientes
+# en 01_armoniza.R). Pasarlas a `ficheros` cuando entren en el modelo
+ficheros_pendientes <- tribble(
+  ~estudio   , ~fichero                                                                                   , ~var ,
+  "40dB nov" , "descargas/97_Noviembre_2026_ Preelectoral_I/03_Datos_noviembre_2026_preelectoral_I.sav" , "p3"
+)
+if (con_pend) ficheros <- bind_rows(ficheros, ficheros_pendientes)
 stopifnot(setequal(ficheros$estudio, unique(enc$estudio)))
 etiquetas_blanco <- c("En blanco", "Votaría en blanco", "Blanco")
 
@@ -130,5 +141,6 @@ print(
   row.names = FALSE
 )
 
-saveRDS(enc, file.path(dir_salida, "encuestas_completo.rds"))
-cat("\nEscrito", file.path(dir_salida, "encuestas_completo.rds"), "\n")
+f_sal <- file.path(dir_salida, paste0("encuestas_completo", suf_pend, ".rds"))
+saveRDS(enc, f_sal)
+cat("\nEscrito", f_sal, "\n")

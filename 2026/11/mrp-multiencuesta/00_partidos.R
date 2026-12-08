@@ -53,7 +53,8 @@ encuestas_con_aa <- c(
   "CIS 3571",
   "CIS 3577",
   "CIS 3582",
-  "40dB flash oct"
+  "40dB flash oct",
+  "40dB nov" # pendiente (prueba con_nov): 28 votos a AA en p3
 )
 
 # TRUE si el partido p se puede votar en la comunidad ccaa

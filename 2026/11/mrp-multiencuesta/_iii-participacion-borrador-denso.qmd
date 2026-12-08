@@ -1,0 +1,1711 @@
+---
+title: "MRP con varias encuestas (III): ¿y si vota más gente?"
+date: '2026-11-08'
+date-modified: today
+draft: false
+categories:
+  - "2026"
+  - estadística
+  - encuestas electorales
+  - MRP
+  - R
+bibliography: references.bib
+description: 'MRP con las encuestas del 29-N, tercera parte: qué pasa con los escaños si sube la participación, cómo se mete en el MRP una variable que el censo no tiene (estar seguro de votar) y dos cosas que la encuesta en bruto no ve.'
+execute:
+  message: false
+  warning: false
+  echo: true
+format:
+  html:
+    toc: true
+    fig-height: 5
+    fig-dpi: 300
+    fig-width: 8
+    fig-align: center
+    code-fold: true
+    code-summary: "Mostrar código"
+    code-tools:
+      source: true
+      toggle: true
+knitr:
+  opts_chunk:
+    out.width: 80%
+    fig.showtext: TRUE
+    collapse: true
+    comment: "#>"
+---
+
+<!--
+BORRADOR (2026-11-08). Estructura del guion de GUIA.md, "Guion del post (III)".
+Los callouts "Por escribir" llevan los puntos y las cifras de apoyo de cada
+sección: bórralos al escribir el texto. Las cifras de los chunks salen de los
+datos; las de los callouts son de la GUIA y conviene citarlas con código en línea de R.
+-->
+
+::: callout-note
+## Listening
+
+<!-- canción por elegir -->
+
+:::
+
+## ¿Y si vota más gente?
+
+
+
+En el anterior post teníamos un modelo de participación y uno de voto, de forma independiente. Pero podríamos considerarlos juntos, al fin y al cabo se supone que un aumento de participación influye de forma diferente sobre la intención de voto
+
+## Dónde estábamos
+
+Tenemos unidos los microdatos de varias encuestas y construida una tabla de postestratificación con la distribución conjunta en la población, gracias al raking. 
+  [Parte (I)](https://muestrear-no-es-pecado.es/2026/11/mrp-multiencuesta/)
+
+En la parte 2, teníamos hecho un modelo de MRP simple y estimación de escaños. [Parte (II)](https://muestrear-no-es-pecado.es/2026/11/mrp-multiencuesta/ii-modelo.html):
+
+Un modelo MRP  @gelman1997 y @park2004 nos permite estimar de forma suavizada en dominios dónde no hay dato suficiente, y la postestratificación permite corregir sesgos del muestreo.
+
+
+```{r setup}
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(gt)
+  library(ggplot2)
+  library(posterior)
+})
+
+dir_proy <- here::here("2026/11/mrp-multiencuesta")
+dir_datos <- file.path(dir_proy, "datos")
+dir_completo <- file.path(dir_proy, "completo", "datos")
+dir_esc <- file.path(dir_completo, "escenarios_seg")
+source(file.path(dir_proy, "00_partidos.R")) # territorio, mascara_territorio()
+
+num <- function(x, d = 0) {
+  format(round(x, d), big.mark = ".", decimal.mark = ",", nsmall = d)
+}
+pct <- function(x, d = 1) paste(num(x, d), "%")
+
+# datos del modelo de voto: celdas de las encuestas y niveles de cada variable
+x_voto <- readRDS(file.path(dir_completo, "datos_voto_seg.rds"))
+d_voto <- x_voto$datos
+lv <- x_voto$lv
+```
+
+## Voto más simpatía
+
+Pero vamos a cambiar varias cosas del modelo del post anterior, en primer lugar, en vez de considerar solo la intención de voto, consideramos el voto más simpatía. Muy simple, si no declaras el voto pero dices que aunque no votas tu preferida es Irene Montero, pues te voy a creer y te asigno voto a Podemos. Así somos, nos creemos la simpatía de la peña. 
+
+
+Ahora bien, viendo los datos brutos, sin ponderaciones ni historias, como se queda la cosa si consideramos voto + simpatía 
+
+```{r simpatia}
+enc <- readRDS(file.path(dir_completo, "encuestas_completo.rds")) |>
+  filter(!is.na(sexo), !is.na(edad), !is.na(edu), !is.na(rec), !is.na(ccaa))
+
+n_simpatia <- enc |>
+  group_by(casa) |>
+  summarise(
+    entrevistas = n(),
+    con_voto = sum(!is.na(voto)),
+    con_voto_sim = sum(!is.na(voto_sim))
+  ) |>
+  arrange(desc(entrevistas))
+n_simpatia <- bind_rows(
+  n_simpatia,
+  n_simpatia |> summarise(casa = "Total", across(where(is.numeric), sum))
+) |>
+  mutate(
+    ganadas = con_voto_sim - con_voto,
+    pct_ganado = 100 * ganadas / con_voto
+  )
+
+n_simpatia |>
+  gt() |>
+  fmt_number(
+    c(entrevistas, con_voto, con_voto_sim, ganadas),
+    decimals = 0,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  fmt_number(pct_ganado, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    casa = "Casa",
+    entrevistas = "Entrevistas",
+    con_voto = "Con voto",
+    con_voto_sim = "Con voto + simpatía",
+    ganadas = "Ganadas",
+    pct_ganado = "% ganado"
+  ) |>
+  tab_caption(
+    "Entrevistas con sexo, edad, estudios, recuerdo y CCAA. % ganado sobre las que tienen voto."
+  )
+```
+
+¿Y, de nuevo , en dato bruto, a dónde va esa simpatía ? 
+
+```{r simpatia-partido}
+enc |>
+  filter(is.na(voto), !is.na(voto_sim)) |>
+  count(voto_sim, sort = TRUE, name = "entrevistas") |>
+  mutate(pct = 100 * entrevistas / sum(entrevistas)) |>
+  gt() |>
+  fmt_number(pct, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(voto_sim = "Simpatía", entrevistas = "Entrevistas", pct = "%")
+```
+
+## Seguros y dudosos
+
+Por otro lado, en las encuestas se le pregunta a la gente cómo de seguro está de ir a votar, en una escala de 0 a 10, donde 10 es "seguro que voto". 
+
+```{r prob-voto}
+enc |>
+  count(casa, prob_voto) |>
+  pivot_wider(names_from = casa, values_from = n, values_fill = 0)
+```
+
+Casi todo el mundo dice 10, y el resto se reparte. Así que defino **seguro** = dice 10, y **dudoso** = el resto (de 0 a 9). 
+
+ Me quedo con las que tienen voto + simpatía y responden a la pregunta.
+
+```{r muestra}
+muestra <- enc |>
+  filter(!is.na(voto_sim), !is.na(prob_voto)) |>
+  mutate(
+    seg = if_else(prob_voto == 10, "seguro", "dudoso"),
+    voto = as.character(voto_sim)
+  )
+
+n_seg <- muestra |>
+  count(seg, name = "entrevistas") |>
+  mutate(pct = 100 * entrevistas / sum(entrevistas))
+n_seg
+```
+
+Son `r num(sum(n_seg$entrevistas))` entrevistas, y el `r pct(n_seg$pct[n_seg$seg == "dudoso"])` son dudosos. 
+
+### Cómo votan
+
+Esto sólo tiene sentido si la intención de voto de los que dicen que votan seguro es distinta de los que no lo tienen claro
+
+```{r seg-voto}
+principales <- c("PP", "PSOE", "VOX", "SUMAR", "OTROS", "BLANCO")
+
+t_voto <- muestra |>
+  mutate(voto = if_else(voto %in% principales, voto, "resto")) |>
+  count(seg, voto) |>
+  mutate(pct = 100 * n / sum(n), .by = seg) |>
+  select(-n) |>
+  pivot_wider(names_from = seg, values_from = pct) |>
+  select(voto, seguro, dudoso) |>
+  mutate(voto = factor(voto, c(principales, "resto"))) |>
+  arrange(voto)
+
+t_voto |>
+  gt() |>
+  fmt_number(-voto, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    voto = "Voto + simpatía",
+    seguro = "Seguros (%)",
+    dudoso = "Dudosos (%)"
+  ) |>
+  tab_caption(
+    "Tabla 1. Voto en bruto de seguros y dudosos, sin ponderar. 'resto': partidos regionales y Podemos."
+  )
+```
+
+```{r seg-voto-cifras}
+#| include: false
+v <- function(partido, grupo) t_voto[[grupo]][t_voto$voto == partido]
+```
+
+Los dudosos votan más en blanco (`r pct(v("BLANCO", "dudoso"))` frente a `r pct(v("BLANCO", "seguro"))`) y más a OTROS (`r pct(v("OTROS", "dudoso"))` frente a `r pct(v("OTROS", "seguro"))`). Votan menos a PP y PSOE, unos 5 puntos menos cada uno. VOX casi no cambia: `r pct(v("VOX", "seguro"))` entre los seguros y `r pct(v("VOX", "dudoso"))` entre los dudosos.
+
+Con esta tabla uno diría que, si van más dudosos a votar, a VOX le da igual. Pero la tabla mezcla dos cosas: quiénes son los dudosos y cómo votan.
+
+### Quiénes son
+
+
+Por edad, de nuevo sin ponderar nada, del total de dudosos, el 30% tienen menos de 34 años. 
+
+```{r seg-composicion}
+composicion <- function(variable, niveles) {
+  muestra |>
+    count(seg, grupo = .data[[variable]]) |>
+    mutate(pct = 100 * n / sum(n), .by = seg) |>
+    select(-n) |>
+    pivot_wider(names_from = seg, values_from = pct) |>
+    select(grupo, seguro, dudoso) |>
+    mutate(grupo = factor(grupo, niveles)) |>
+    arrange(grupo)
+}
+
+c_edad <- composicion("edad", levels(enc$edad))
+c_rec <- composicion("rec", levels(enc$rec))
+
+c_edad |>
+  gt() |>
+  fmt_number(-grupo, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(grupo = "Edad", seguro = "Seguros (%)", dudoso = "Dudosos (%)") |>
+  tab_caption("Tabla 2. Edad de seguros y dudosos (% por columna).")
+```
+
+
+
+```{r}
+c_rec |>
+  gt() |>
+  fmt_number(-grupo, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    grupo = "Recuerdo 23-J",
+    seguro = "Seguros (%)",
+    dudoso = "Dudosos (%)"
+  ) |>
+  tab_caption(
+    "Tabla 3. Recuerdo de voto del 23-J de seguros y dudosos (% por columna)."
+  )
+```
+
+```{r seg-composicion-cifras}
+#| include: false
+jovenes <- c("18-20", "21-24", "25-34")
+c_jov <- c_edad |>
+  filter(grupo %in% jovenes) |>
+  summarise(across(c(seguro, dudoso), sum))
+c_abst <- c_rec |> filter(grupo == "ABST")
+```
+
+Los dudosos son otra gente. Son más jóvenes: el `r pct(c_jov$dudoso)` tiene menos de 35 años, frente al `r pct(c_jov$seguro)` de los seguros. Y muchos no votaron el 23-J: el `r pct(c_abst$dudoso)` recuerda abstención, frente al `r pct(c_abst$seguro)` de los seguros. Tiene sentido: quien no fue a votar la última vez tampoco está seguro de ir esta.
+
+### Con el mismo perfil
+
+Los jóvenes votan más a VOX que los mayores. Como los dudosos son más jóvenes, eso empuja hacia arriba el VOX de los dudosos en la tabla 1. Para quitar ese efecto, comparo seguros y dudosos dentro de cada tramo de edad.
+
+```{r seg-vox-edad}
+vox_edad <- muestra |>
+  group_by(edad, seg) |>
+  summarise(
+    vox = 100 * mean(voto == "VOX"),
+    pp = 100 * mean(voto == "PP"),
+    psoe = 100 * mean(voto == "PSOE"),
+    .groups = "drop"
+  ) |>
+  pivot_wider(names_from = seg, values_from = c(vox, pp, psoe)) |>
+  select(
+    edad,
+    vox_seguro,
+    vox_dudoso,
+    pp_seguro,
+    pp_dudoso,
+    psoe_seguro,
+    psoe_dudoso
+  ) |>
+  mutate(edad = factor(edad, levels(enc$edad))) |>
+  arrange(edad)
+
+vox_edad |>
+  gt() |>
+  fmt_number(-edad, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  tab_spanner("VOX (%)", starts_with("vox")) |>
+  tab_spanner("PP (%)", starts_with("pp")) |>
+  tab_spanner("PSOE (%)", starts_with("psoe")) |>
+  cols_label(
+    edad = "Edad",
+    vox_seguro = "seguros",
+    vox_dudoso = "dudosos",
+    pp_seguro = "seguros",
+    pp_dudoso = "dudosos"
+  ) |>
+  tab_caption(
+    "Tabla 4. VOX, PP y PSOE dentro de cada tramo de edad, seguros frente a dudosos."
+  )
+```
+
+```{r seg-vox-rec}
+#| include: false
+# VOX entre los que recuerdan abstención el 23-J
+vox_abst <- muestra |>
+  filter(rec == "ABST") |>
+  summarise(vox = 100 * mean(voto == "VOX"), .by = seg)
+vox_baja <- sum(vox_edad$vox_dudoso < vox_edad$vox_seguro)
+```
+
+Dentro de cada edad, VOX baja entre los dudosos en `r vox_baja` de `r nrow(vox_edad)` tramos. Entre los que se abstuvieron el 23-J pasa lo mismo: VOX tiene el `r pct(vox_abst$vox[vox_abst$seg == "seguro"])` de los seguros y el `r pct(vox_abst$vox[vox_abst$seg == "dudoso"])` de los dudosos.
+
+En la tabla 1 no se veía porque dos efectos se compensan. Los dudosos son más jóvenes, y eso sube a VOX. Pero, a igual edad, el dudoso vota menos a VOX, y eso lo baja. Es la misma razón por la que un modelo con edad y recuerdo, y no solo la tabla en bruto, hace falta para decir cómo votan los que entran.
+
+### Ojo con las casas
+
+```{r seg-casa}
+t_casa <- muestra |>
+  count(casa, seg) |>
+  mutate(pct = 100 * n / sum(n), .by = casa) |>
+  filter(seg == "dudoso") |>
+  select(casa, entrevistas_dudosos = n, pct_dudosos = pct)
+
+t_casa |>
+  gt() |>
+  fmt_number(
+    entrevistas_dudosos,
+    decimals = 0,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  fmt_number(pct_dudosos, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    casa = "Casa",
+    entrevistas_dudosos = "Dudosos",
+    pct_dudosos = "% de dudosos"
+  ) |>
+  tab_caption(
+    "Tabla 5. Dudosos por casa (entrevistas con voto + simpatía)."
+  )
+```
+
+El porcentaje de dudosos cambia mucho de una casa a otra: del `r pct(min(t_casa$pct_dudosos))` al `r pct(max(t_casa$pct_dudosos))`. No creo que la gente del CIS sea más decidida que la de 40dB. Lo más probable es que cada casa haga la pregunta de forma distinta. Por eso el modelo lleva un efecto de casa también para esto.
+
+En resumen: los dudosos son más jóvenes y se abstuvieron más en el 23-J. Votan más en blanco y, a igual edad, menos a VOX. Si sube la participación, los que entran son sobre todo dudosos. Falta un problema: el censo no dice quién es seguro y quién dudoso. De eso va la siguiente sección.
+
+## Cómo entra la participación en el MRP
+
+::: {.callout-warning}
+## Por escribir (sección 4, núcleo del post)
+
+- El problema: la tabla de postestratificación sale del censo y del 23-J.
+  El censo no dice quién está seguro de votar.
+- La idea: dos modelos que se ajustan por separado y se juntan al
+  postestratificar. Uno da cuántos de cada celda están seguros de votar; el
+  otro, cómo vota cada mitad.
+- Tres pasos, cada uno con su subsección: modelo de participación, modelo de
+  voto con seguro / dudoso, partir la celda en dos. Después, una celda de
+  ejemplo con todas las cuentas.
+- Tiene nombre: MRP con una variable no censal [@kastellec2015;
+  @lopezmartin2022, cap. 2]. Allí la variable es el
+  partido; aquí, estar seguro de votar. La receta: un modelo para la
+  variable por celda, la tabla ampliada (12.300 celdas pasan a 24.600
+  mitades), el modelo de respuesta con la variable como predictor, y
+  postestratificar draw a draw.
+- Lo que el libro no cubre y añadimos: la respuesta es multinomial (15
+  opciones) y la calibración δ a la participación de cada escenario.
+- Supuesto clave (el del libro): dentro de cada celda, la proporción de
+  seguros en la encuesta es la de la población. Aquí lo relajamos solo en el
+  total, con δ.
+- Los draws se emparejan: el draw d de la participación con el draw d del
+  voto. Como los modelos se ajustan por separado, eso no mete dependencia.
+:::
+
+### Paso 1: el modelo de participación
+
+::: {.callout-warning}
+## Por escribir
+
+- Es el del (II), sin reajustar:
+  [`stan/mrp_part.stan`](https://github.com/joscani/blog_quarto/blob/master/2026/11/mrp-multiencuesta/stan/mrp_part.stan).
+- En cada celda de la encuesta, $k_c$ de las $n_c$ entrevistas dicen "10,
+  seguro que voto":
+  $$k_c \sim \text{Binomial}(n_c, \pi_c)$$
+  $$\text{logit}\, \pi_c = \alpha + \beta\, \text{mujer}_c + a^\text{casa} +
+  a^\text{mes} + a^\text{edad} + a^\text{estudios} + a^\text{recuerdo} +
+  a^\text{CCAA} + a^\text{provincia}$$
+  Cada $a$ es un efecto aleatorio con su desviación típica (pooling parcial).
+- Decir "10" no es votar. Para un escenario de participación, un
+  desplazamiento común $\delta$ en logit lleva el total al objetivo:
+  $\pi^\text{cal}_c = \text{logit}^{-1}(\text{logit}\, \pi_c + \delta)$, con
+  $\sum_c N_c \pi^\text{cal}_c / \sum_c N_c$ igual a la participación del
+  escenario.
+- Cifras de la tabla: 60,6 % de la población dice "10"; con participación
+  del 70,4 %, el 86 % de los votantes son seguros.
+:::
+
+```{r participacion}
+entradas <- readRDS(file.path(dir_completo, "entradas_escenarios.rds"))
+post <- entradas$post # tabla de postestratificación: 12.300 celdas con su N
+lv_post <- entradas$lv
+part_base <- entradas$part_obj
+
+fit_part <- readRDS(file.path(dir_datos, "fit_separado_nuts_part.rds"))$fit
+dp <- as_draws_matrix(fit_part$draws(c(
+  "alpha_t",
+  "b_mujer_t",
+  "a_mes_t",
+  "a_edad_t",
+  "a_edu_t",
+  "a_rec_t",
+  "a_ccaa_t",
+  "a_prov_t"
+)))
+dp <- dp[round(seq(1, nrow(dp), length.out = 200)), ]
+
+ix <- function(v, niveles) match(as.character(v), niveles)
+i_edad <- ix(post$edad, lv_post$edad)
+i_edu <- ix(post$edu, lv_post$edu)
+i_rec <- ix(post$rec, lv_post$rec)
+i_ccaa <- ix(post$ccaa, lv_post$ccaa)
+i_prov <- ix(post$prov, lv_post$prov)
+mujer <- as.numeric(post$sexo == "M")
+col_t <- function(v, i) unclass(dp[, paste0(v, "[", i, "]")])
+
+# logit de P(seguro): draws x celdas, sumando los efectos de cada celda (casa media: suma cero)
+eta_t <- as.numeric(dp[, "alpha_t"]) +
+  outer(as.numeric(dp[, "b_mujer_t"]), mujer) +
+  as.numeric(dp[, paste0("a_mes_t[", entradas$mes_post, "]")]) +
+  col_t("a_edad_t", i_edad) +
+  col_t("a_edu_t", i_edu) +
+  col_t("a_rec_t", i_rec) +
+  col_t("a_ccaa_t", i_ccaa) +
+  col_t("a_prov_t", i_prov)
+
+# desplazamiento delta que lleva la participación total a 'objetivo', en cada draw
+calibra <- function(eta, objetivo) {
+  apply(eta, 1, function(e) {
+    uniroot(
+      function(z) sum(post$N * plogis(e + z)) / sum(post$N) - objetivo,
+      c(-10, 10),
+      tol = 1e-10
+    )$root
+  })
+}
+pi_seg <- plogis(eta_t)
+pi_base <- plogis(eta_t + calibra(eta_t, part_base))
+pi_80 <- plogis(eta_t + calibra(eta_t, 0.80))
+
+post <- post |>
+  mutate(
+    across(c(sexo, edad, edu, rec, ccaa, prov), as.character),
+    pi = unname(colMeans(pi_seg)),
+    pi_cal_base = unname(colMeans(pi_base)),
+    pi_cal_80 = unname(colMeans(pi_80)),
+    votantes = N * pi_cal_base
+  )
+
+tibble(
+  medida = c(
+    "Seguros en la población",
+    "Participación (escenario base)",
+    "Seguros entre los votantes (escenario base)"
+  ),
+  valor = c(
+    pct(100 * sum(post$N * post$pi) / sum(post$N)),
+    pct(100 * part_base),
+    pct(100 * sum(post$N * post$pi) / sum(post$votantes))
+  )
+) |>
+  gt() |>
+  cols_label(medida = "", valor = "") |>
+  tab_caption("Medias de 200 draws del modelo de participación.")
+```
+
+### Paso 2: el modelo de voto, con seguro / dudoso dentro
+
+::: {.callout-warning}
+## Por escribir
+
+- Respuesta: voto + simpatía, 15 categorías (con BLANCO aparte).
+  [`completo/stan/mrp_voto_seg.stan`](https://github.com/joscani/blog_quarto/blob/master/2026/11/mrp-multiencuesta/completo/stan/mrp_voto_seg.stan).
+- Multinomial con los mismos efectos que en el (II) (sin CCAA × recuerdo),
+  y un término más para los dudosos:
+  $$\mathbf{y}_c \sim \text{Multinomial}(n_c, \text{softmax}(\boldsymbol\eta_c + \text{dudoso}_c\, \mathbf{d}_c))$$
+  $$d_{c,k} = b^\text{dud}_k + a^\text{dud,edad}_{k} + a^\text{dud,recuerdo}_{k}$$
+- Seguro es la referencia; $\mathbf d$ es cuánto se mueve el logit de cada
+  partido si el entrevistado duda. Varía con la edad y el recuerdo, con
+  pooling parcial.
+- La participación observada (dice "10" o no) entra como variable
+  explicativa. Es lo que permite, al postestratificar, aplicar el modelo a
+  cada mitad de la celda.
+- La tabla de abajo, en log-odds: no hace falta que el lector la entienda
+  entera; el ejemplo la traduce a probabilidades.
+:::
+
+```{r b-dud}
+fit_voto <- readRDS(file.path(dir_completo, "fit_voto_seg.rds"))$fit
+dr <- as_draws_rvars(fit_voto$draws(c(
+  "alpha",
+  "b_mujer",
+  "b_dud",
+  "a_casa",
+  "a_mes",
+  "a_edad",
+  "a_edu",
+  "a_rec",
+  "a_ccaa",
+  "a_prov",
+  "a_casa_rec",
+  "a_dud_edad",
+  "a_dud_rec"
+)))
+g <- function(k) draws_of(dr[[k]]) # array: draws x nivel x partido
+
+b_dud <- g("b_dud")
+colnames(b_dud) <- lv$voto
+tibble(
+  partido = lv$voto,
+  mediana = apply(b_dud, 2, median),
+  q05 = apply(b_dud, 2, quantile, 0.05),
+  q95 = apply(b_dud, 2, quantile, 0.95)
+) |>
+  filter(partido %in% principales) |>
+  arrange(desc(mediana)) |>
+  gt() |>
+  fmt_number(-partido, decimals = 2, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    partido = "Partido",
+    mediana = "Mediana",
+    q05 = "p5",
+    q95 = "p95"
+  ) |>
+  tab_caption(
+    "b_dud: cambio del logit de cada partido entre los dudosos (sin los términos de edad y recuerdo). 4.000 draws."
+  )
+```
+
+### Paso 3: partir la celda en dos
+
+::: {.callout-warning}
+## Por escribir
+
+- Cada celda de la tabla tiene $N_c$ personas. Con el paso 1, $N_c \pi_c$
+  son seguros y votan todos. Los demás votos hasta la participación del
+  escenario, $N_c(\pi^\text{cal}_c - \pi_c)$, son de dudosos.
+- A cada mitad se le aplica el modelo de voto con su valor de dudoso, y se
+  suma:
+  $$\text{votos}_{c,k} = N_c \left[\pi_c\, P(k \mid c, \text{seguro}) +
+  (\pi^\text{cal}_c - \pi_c)\, P(k \mid c, \text{dudoso})\right]$$
+- Después, como siempre: sumar las celdas de cada provincia y D'Hondt, en
+  cada draw.
+- Si sube la participación, solo crece la mitad de los dudosos. Por eso
+  importa cómo votan los dudosos, y no la media de la celda.
+- Supuesto: los dudosos que votan, votan como los dudosos de su celda que
+  dan partido.
+:::
+
+### Una celda de ejemplo, sin ninguna entrevista
+
+::: {.callout-warning}
+## Por escribir
+
+- La celda: hombres de 35 a 44 años, estudios bajos, Madrid, se abstuvieron
+  en 2023. Unas 25.000 personas, y ninguna entrevista en las encuestas.
+- Primero, lo que sí hay alrededor (tabla 1): el modelo no inventa, toma
+  prestado de las celdas que se parecen.
+- Después, las piezas del logit (tabla 2): cada efecto se estima con miles de
+  entrevistas, aunque la combinación no tenga ninguna.
+- Por último, las cuentas de la celda partida (tabla 3) y lo que daría sin
+  partirla.
+:::
+
+```{r celda-ejemplo}
+celda <- post |>
+  mutate(fila = row_number()) |>
+  filter(
+    sexo == "H",
+    edad == "35-44",
+    edu == "baja",
+    rec == "ABST",
+    prov == "28"
+  )
+stopifnot(nrow(celda) == 1)
+
+# lo que hay en las encuestas alrededor de la celda (entrevistas con provincia)
+vecinos <- list(
+  "La celda" = with(
+    muestra,
+    sexo == "H" & edad == "35-44" & edu == "baja" & rec == "ABST" & prov == "28"
+  ),
+  "Misma celda, cualquier provincia" = with(
+    muestra,
+    sexo == "H" & edad == "35-44" & edu == "baja" & rec == "ABST"
+  ),
+  "Abstención en 2023, Madrid" = with(muestra, rec == "ABST" & prov == "28"),
+  "Abstención en 2023, toda España" = with(muestra, rec == "ABST"),
+  "35-44 años, toda España" = with(muestra, edad == "35-44"),
+  "Madrid" = with(muestra, prov == "28")
+)
+tibble(
+  grupo = names(vecinos),
+  entrevistas = sapply(vecinos, function(i) sum(muestra$n[i]))
+) |>
+  gt() |>
+  fmt_number(entrevistas, decimals = 0, sep_mark = ".", dec_mark = ",") |>
+  cols_label(grupo = "", entrevistas = "Entrevistas") |>
+  tab_caption(
+    "Tabla 1. Entrevistas con provincia y seguro / dudoso alrededor de la celda."
+  )
+```
+
+```{r celda-piezas}
+ie <- ix(celda$edad, lv$edad)
+iu <- ix(celda$edu, lv$edu)
+ir <- ix(celda$rec, lv$rec)
+ic <- ix(celda$ccaa, lv$ccaa)
+ip <- ix(celda$prov, lv$prov)
+celda_mujer <- as.numeric(celda$sexo == "M")
+n_rec <- length(lv$rec)
+filas_casa_rec <- (seq_along(lv$casa) - 1) * n_rec + ir # la fila de cada casa para este recuerdo
+
+# cada pieza del logit: draws x partido
+piezas <- list(
+  "Intercepto" = g("alpha"),
+  "Sexo" = celda_mujer * g("b_mujer"),
+  "Mes (octubre)" = g("a_mes")[, entradas$mes_post, ],
+  "Edad" = g("a_edad")[, ie, ],
+  "Estudios" = g("a_edu")[, iu, ],
+  "Recuerdo" = g("a_rec")[, ir, ],
+  "CCAA" = g("a_ccaa")[, ic, ],
+  "Provincia" = g("a_prov")[, ip, ],
+  # casa media: media de los efectos de las cuatro casas
+  "Casa media" = apply(g("a_casa"), c(1, 3), mean) +
+    apply(g("a_casa_rec")[, filas_casa_rec, ], c(1, 3), mean)
+)
+dud <- g("b_dud") + g("a_dud_edad")[, ie, ] + g("a_dud_rec")[, ir, ]
+eta <- piezas$Intercepto +
+  piezas$Sexo +
+  piezas$`Mes (octubre)` +
+  piezas$Edad +
+  piezas$Estudios +
+  piezas$Recuerdo +
+  piezas$CCAA +
+  piezas$Provincia +
+  piezas$`Casa media`
+
+partidos_ej <- c("PP", "PSOE", "VOX", "SUMAR", "BLANCO")
+mediana_partidos <- function(m) {
+  colnames(m) <- lv$voto
+  apply(m[, partidos_ej], 2, median)
+}
+tabla_piezas <- rbind(
+  t(sapply(piezas, mediana_partidos)), # una fila por pieza
+  mediana_partidos(eta),
+  mediana_partidos(dud)
+)
+as_tibble(tabla_piezas) |>
+  mutate(
+    pieza = c(names(piezas), "Suma: logit de los seguros", "Si duda, se suma"),
+    .before = 1
+  ) |>
+  gt() |>
+  fmt_number(-pieza, decimals = 2, sep_mark = ".", dec_mark = ",") |>
+  cols_label(pieza = "") |>
+  tab_style(
+    cell_text(weight = "bold"),
+    cells_body(rows = pieza == "Suma: logit de los seguros")
+  ) |>
+  tab_caption(
+    "Tabla 2. Piezas del logit de cada partido en la celda (mediana de 4.000 draws). Las de la suma son medianas por separado: no suman exacto."
+  )
+```
+
+```{r celda-cuentas}
+# partidos que no se presentan en la CCAA de la celda: probabilidad 0
+log_mascara <- log(mascara_territorio(celda$ccaa, lv$voto))
+log_mascara <- matrix(log_mascara, nrow(eta), length(lv$voto), byrow = TRUE)
+
+softmax <- function(e) {
+  e <- e - apply(e, 1, max)
+  exp(e) / rowSums(exp(e))
+}
+p_seguro <- softmax(eta + log_mascara) # draws x partido
+p_dudoso <- softmax(eta + dud + log_mascara)
+colnames(p_seguro) <- colnames(p_dudoso) <- lv$voto
+
+personas <- celda$N *
+  c(
+    seguros = celda$pi,
+    dudosos = celda$pi_cal_base - celda$pi
+  )
+voto_seg <- apply(p_seguro, 2, median)[partidos_ej]
+voto_dud <- apply(p_dudoso, 2, median)[partidos_ej]
+# la celda: votos de cada mitad (personas x probabilidad), sumados
+votos_celda <- personas["seguros"] * voto_seg + personas["dudosos"] * voto_dud
+voto_celda <- votos_celda / sum(personas)
+
+# sin partir: todos con el reparto medio de la celda (proporción de seguros entre los que dan partido)
+m_seg <- plogis(qlogis(celda$pi) + x_voto$c_mezcla)
+voto_sin_partir <- apply(m_seg * p_seguro + (1 - m_seg) * p_dudoso, 2, median)[
+  partidos_ej
+]
+
+tibble(
+  grupo = c(
+    "Seguros",
+    "Dudosos que votan",
+    "Celda (suma de las dos)",
+    "Sin partir la celda"
+  ),
+  personas = c(personas, sum(personas), sum(personas))
+) |>
+  bind_cols(as_tibble(
+    100 * rbind(voto_seg, voto_dud, voto_celda, voto_sin_partir)
+  )) |>
+  gt() |>
+  fmt_number(personas, decimals = 0, sep_mark = ".", dec_mark = ",") |>
+  fmt_number(
+    all_of(partidos_ej),
+    decimals = 1,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  tab_spanner("Voto (%)", all_of(partidos_ej)) |>
+  cols_label(grupo = "", personas = "Votantes") |>
+  tab_style(
+    cell_text(weight = "bold"),
+    cells_body(rows = grupo == "Celda (suma de las dos)")
+  ) |>
+  tab_caption(paste0(
+    "Tabla 3. La celda partida: ",
+    num(celda$N),
+    " personas, participación del ",
+    pct(100 * celda$pi_cal_base),
+    " en el escenario base (",
+    pct(100 * part_base),
+    " en España). Voto: mediana de la posterior, casa media."
+  ))
+```
+
+::: {.callout-warning}
+## Por escribir
+
+- Lectura de la tabla 3, con VOX: (`r num(personas["seguros"])` ×
+  `r pct(100 * voto_seg["VOX"])` + `r num(personas["dudosos"])` ×
+  `r pct(100 * voto_dud["VOX"])`) / `r num(sum(personas))` =
+  `r pct(100 * voto_celda["VOX"])`.
+- Sin partir la celda, todos votan con el reparto medio: VOX
+  `r pct(100 * voto_sin_partir["VOX"])`. Es lo que hace un MRP sin la
+  variable.
+- Si se pasa al 80 %, solo crece la fila de los dudosos (de
+  `r num(celda$N * (celda$pi_cal_base - celda$pi))` a
+  `r num(celda$N * (celda$pi_cal_80 - celda$pi))` personas en esta celda).
+:::
+
+## Escenarios de participación
+
+::: {.callout-warning}
+## Por escribir (sección 5)
+
+- Titular: de 65 % a 80 %, PP + VOX pasa de 199,4 a 197,7 escaños, con
+  intervalos casi iguales (figura).
+- Quién entra al pasar de la base al 80 % (tabla): VOX 18,5 %, OTROS 10,9 %,
+  BLANCO 8,9 %.
+- Un solo método en el texto (`seg`). La comparación con `celda` va en el
+  desplegable.
+:::
+
+```{r escenarios}
+mayorias <- read.csv(file.path(dir_esc, "escenarios_mayorias.csv"))
+
+mayorias |>
+  filter(metodo == "seg") |>
+  ggplot(aes(100 * part, pp_vox_media)) +
+  geom_hline(yintercept = 176, linetype = 2, colour = "grey50") +
+  geom_pointrange(aes(ymin = pp_vox_q05, ymax = pp_vox_q95)) +
+  geom_line() +
+  scale_x_continuous(
+    breaks = 100 * mayorias$part[mayorias$metodo == "seg"],
+    labels = \(x) pct(x)
+  ) +
+  labs(
+    x = "participación",
+    y = "escaños de PP + VOX",
+    caption = "Media e intervalo del 90 % en 1.000 draws. Los que entran votan como los dudosos de su celda. Línea: mayoría absoluta (176)."
+  ) +
+  theme_minimal()
+```
+
+```{r entrantes}
+read.csv(file.path(dir_esc, "escenarios_entrantes.csv")) |>
+  filter(metodo == "seg") |>
+  arrange(desc(mediana)) |>
+  select(-metodo) |>
+  gt() |>
+  fmt_number(-partido, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    partido = "Partido",
+    mediana = "Mediana (%)",
+    q05 = "p5 (%)",
+    q95 = "p95 (%)"
+  ) |>
+  tab_caption(paste0(
+    "Voto de los que entran al pasar del ",
+    pct(100 * part_base),
+    " al 80 %."
+  ))
+```
+
+::: {.callout-tip collapse="true"}
+## Si los que entran votaran como la media de su celda
+
+::: {.callout-warning}
+## Por escribir
+
+- El método `celda` es lo que daría un modelo sin seguro / dudoso: los que
+  entran votan como la media de su celda.
+- Por qué difieren ya en la base (198,6 frente a 195,1): los dos métodos
+  ponen los mismos votantes en cada celda; solo cambia qué parte son
+  seguros. Con `seg`, 85,9 % (todos los "10" votan y el resto se completa con
+  dudosos); con `celda`, 73,8 % (los seguros entre los que dan partido). Con
+  más dudosos, `celda` da menos VOX (18,9 frente a 19,7) y más blanco
+  (+0,7).
+:::
+
+```{r escenarios-celda}
+mayorias |>
+  mutate(
+    escanos = paste0(
+      num(pp_vox_media, 1),
+      " [",
+      pp_vox_q05,
+      ", ",
+      pp_vox_q95,
+      "]"
+    ),
+    metodo = recode(
+      metodo,
+      seg = "como los dudosos de su celda",
+      celda = "como la media de su celda"
+    )
+  ) |>
+  select(participacion, metodo, escanos) |>
+  pivot_wider(names_from = metodo, values_from = escanos) |>
+  gt() |>
+  cols_label(participacion = "Participación") |>
+  tab_spanner("Los que entran votan...", -participacion) |>
+  tab_caption("Escaños de PP + VOX: media [intervalo del 90 %].")
+```
+:::
+
+## Lo que la encuesta no ve
+
+### Celdas que nadie ha encuestado
+
+::: {.callout-warning}
+## Por escribir
+
+- La celda del ejemplo no es una rareza. Contar cuántas celdas no tienen
+  ninguna entrevista y cuánta población vive en ellas (tabla).
+- Al partir cada celda en dos, hay todavía más mitades vacías.
+- El MRP estima todas igual: con las piezas, como en el ejemplo.
+- Con ponderación clásica (pesos por celda o raking), esto no se puede. El
+  peso se reparte entre los entrevistados: una celda sin entrevistados no
+  tiene a quién darle peso. Hay que fundirla con otras celdas, y su
+  población vota como sus vecinas. La celda en sí se queda sin estimación.
+- El MRP necesita, a cambio, la población de cada celda: una tabla
+  sintética. La nuestra es la tabla de postestratificación del (I), ajustada
+  con raking al censo y a los resultados del 23-J por municipio. Con ella
+  se puede predecir el voto de cualquier celda, tenga o no entrevistas
+  [@gelman1997; @wang2015].
+- Con pesos, además, no se puede partir la celda en seguros y dudosos: los
+  pesos no saben quién está seguro de votar.
+:::
+
+```{r celdas-vacias}
+entrevistas_celda <- muestra |>
+  group_by(sexo, edad, edu, rec, prov) |>
+  summarise(
+    n_seguro = sum(seg == "seguro"),
+    n_dudoso = sum(seg == "dudoso"),
+    .groups = "drop"
+  ) |>
+  mutate(across(c(sexo, edad, edu, rec, prov), as.character))
+cobertura <- post |>
+  left_join(entrevistas_celda, by = c("sexo", "edad", "edu", "rec", "prov")) |>
+  mutate(
+    n_seguro = coalesce(n_seguro, 0L),
+    n_dudoso = coalesce(n_dudoso, 0L),
+    n_total = n_seguro + n_dudoso
+  )
+
+resumen_cobertura <- function(etiqueta, cond) {
+  tibble(
+    grupo = etiqueta,
+    celdas = sum(cond),
+    pct_celdas = 100 * mean(cond),
+    pct_poblacion = 100 * sum(cobertura$N[cond]) / sum(cobertura$N)
+  )
+}
+bind_rows(
+  resumen_cobertura("Sin ninguna entrevista", cobertura$n_total == 0),
+  resumen_cobertura(
+    "Con alguna mitad (seguros o dudosos) vacía",
+    cobertura$n_seguro == 0 | cobertura$n_dudoso == 0
+  ),
+  resumen_cobertura("Con 10 entrevistas o más", cobertura$n_total >= 10)
+) |>
+  gt() |>
+  fmt_number(celdas, decimals = 0, sep_mark = ".", dec_mark = ",") |>
+  fmt_number(
+    c(pct_celdas, pct_poblacion),
+    decimals = 1,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  cols_label(
+    grupo = "",
+    celdas = "Celdas",
+    pct_celdas = "% de celdas",
+    pct_poblacion = "% de la población"
+  ) |>
+  tab_caption(paste0(
+    "Celdas sexo × edad × estudios × recuerdo × provincia de la tabla de postestratificación (",
+    num(nrow(cobertura)),
+    "). Entrevistas con provincia y seguro / dudoso."
+  ))
+```
+
+### Provincias con pocas entrevistas
+
+::: {.callout-warning}
+## Por escribir (sección 6, pooling)
+
+- Segovia y Soria, VOX: en bruto, 12 puntos de diferencia que deciden 3
+  personas. El MRP las acerca a lo que dice el resto de la información
+  (Castilla y León, el perfil de cada una).
+- Control: Madrid tiene miles de entrevistas, y también sube. Ese salto es
+  común a todas (la fila de España) y no es pooling: se explica en la
+  sección siguiente.
+:::
+
+```{r vox-provincia}
+esc <- readRDS(file.path(dir_esc, "escenarios.rds"))
+i_base <- which(esc$escenarios == part_base)
+votos_base <- esc$votos["seg", i_base, , , ] # draw x provincia x partido
+
+vox_draws <- 100 * votos_base[,, "VOX"] / apply(votos_base, c(1, 2), sum)
+mrp_prov <- tibble(
+  prov = as.character(as.integer(esc$prov_ref$codigo_provincia)),
+  provincia = esc$prov_ref$provincia,
+  mrp = apply(vox_draws, 2, median),
+  q05 = apply(vox_draws, 2, quantile, 0.05),
+  q95 = apply(vox_draws, 2, quantile, 0.95)
+)
+vox_esp <- 100 * apply(votos_base[,, "VOX"], 1, sum) / apply(votos_base, 1, sum)
+
+bruto_prov <- muestra |>
+  group_by(prov, ccaa) |>
+  summarise(
+    entrevistas = sum(n),
+    votos_vox = sum(n[voto == "VOX"]),
+    .groups = "drop"
+  ) |>
+  mutate(bruto = 100 * votos_vox / entrevistas)
+bruto_cyl <- muestra |>
+  filter(ccaa == "Castilla y León") |>
+  summarise(
+    provincia = "Castilla y León",
+    entrevistas = sum(n),
+    votos_vox = sum(n[voto == "VOX"])
+  ) |>
+  mutate(bruto = 100 * votos_vox / entrevistas)
+bruto_esp <- muestra |>
+  summarise(
+    provincia = "España",
+    entrevistas = sum(n),
+    votos_vox = sum(n[voto == "VOX"])
+  ) |>
+  mutate(
+    bruto = 100 * votos_vox / entrevistas,
+    mrp = median(vox_esp),
+    q05 = quantile(vox_esp, 0.05),
+    q95 = quantile(vox_esp, 0.95)
+  )
+
+bruto_prov |>
+  inner_join(mrp_prov, by = "prov") |>
+  filter(provincia %in% c("Segovia", "Soria", "Madrid")) |>
+  select(provincia, entrevistas, votos_vox, bruto, mrp, q05, q95) |>
+  bind_rows(bruto_cyl, bruto_esp) |>
+  gt() |>
+  fmt_number(
+    c(entrevistas, votos_vox),
+    decimals = 0,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  fmt_number(
+    c(bruto, mrp, q05, q95),
+    decimals = 1,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  sub_missing(missing_text = "") |>
+  cols_label(
+    provincia = "",
+    entrevistas = "Entrevistas",
+    votos_vox = "VOX",
+    bruto = "Bruto (%)",
+    mrp = "MRP (%)",
+    q05 = "p5 (%)",
+    q95 = "p95 (%)"
+  ) |>
+  tab_caption(paste0(
+    "VOX en bruto (sin ponderar) y con el MRP (mediana e intervalo del 90 %; participación ",
+    pct(100 * part_base),
+    ", casa media)."
+  ))
+```
+
+### Quién falta en la muestra
+
+::: {.callout-warning}
+## Por escribir (sección 6, postestratificación)
+
+- La muestra tiene de más a los votantes del PSOE de 2023 y de menos a los
+  abstencionistas (tabla). Y VOX va muy distinto en cada grupo.
+- Enlaza con la sección de seguros y dudosos: los abstencionistas otra vez.
+- El salto de VOX del bruto al MRP, por pasos (segunda tabla). Ojo: los pasos
+  dependen del orden, y el último junta varias cosas que no he separado.
+:::
+
+```{r recuerdo-muestra}
+muestra_rec <- muestra |>
+  group_by(rec) |>
+  summarise(entrevistas = n(), vox = 100 * mean(voto == "VOX")) |>
+  mutate(pct_muestra = 100 * entrevistas / sum(entrevistas))
+votantes_rec <- post |>
+  group_by(rec = as.character(rec)) |>
+  summarise(votantes = sum(votantes)) |>
+  mutate(pct_votantes = 100 * votantes / sum(votantes))
+
+muestra_rec |>
+  inner_join(votantes_rec, by = "rec") |>
+  mutate(rec = factor(rec, lv$rec)) |>
+  arrange(rec) |>
+  select(rec, pct_muestra, pct_votantes, vox) |>
+  gt() |>
+  fmt_number(-rec, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    rec = "Recuerdo 23-J",
+    pct_muestra = "Muestra (%)",
+    pct_votantes = "Votantes (%)",
+    vox = "VOX dentro, bruto (%)"
+  ) |>
+  tab_caption(paste0(
+    "Votantes: N·π_cal de la tabla de postestratificación con participación del ",
+    pct(100 * part_base),
+    "."
+  ))
+```
+
+```{r salto-vox}
+# media bruta de VOX en cada grupo, ponderada con los votantes de la población
+reponderado <- function(datos, vars) {
+  grupos <- datos |>
+    group_by(across(all_of(vars))) |>
+    summarise(p_vox = sum(n[voto == "VOX"]) / sum(n), .groups = "drop")
+  pob <- post |>
+    mutate(across(all_of(vars), as.character)) |>
+    group_by(across(all_of(vars))) |>
+    summarise(votantes = sum(votantes), .groups = "drop")
+  j <- inner_join(pob, grupos, by = vars)
+  100 * sum(j$votantes * j$p_vox) / sum(j$votantes)
+}
+
+por_casa <- sapply(unique(muestra$casa), function(h) {
+  reponderado(filter(muestra, casa == h), c("rec", "edad"))
+})
+
+pasos <- tibble(
+  paso = c(
+    "Bruto",
+    "Reponderado por recuerdo × edad",
+    "Igual peso a cada casa",
+    "MRP"
+  ),
+  vox = c(
+    bruto_esp$bruto,
+    reponderado(muestra, c("rec", "edad")),
+    mean(por_casa),
+    median(vox_esp)
+  )
+) |>
+  mutate(cambio = vox - lag(vox))
+
+pasos |>
+  gt() |>
+  fmt_number(
+    c(vox, cambio),
+    decimals = 1,
+    sep_mark = ".",
+    dec_mark = ",",
+    force_sign = FALSE
+  ) |>
+  sub_missing(missing_text = "") |>
+  cols_label(paso = "", vox = "VOX (%)", cambio = "Cambio (puntos)") |>
+  tab_caption(
+    "De VOX en bruto al MRP, por pasos sucesivos. El último paso junta Ateneo, estudios, sexo y provincia, el pooling y la mezcla de seguros y dudosos."
+  )
+```
+
+## Lo que solo da el MRP
+
+::: {.callout-warning}
+## Por escribir
+
+- Con la posterior por celda y draw se puede sumar a la población por
+  cualquier grupo de la tabla: provincia, sexo, edad, estudios, recuerdo, y
+  sus cruces. Y en cada draw se puede hacer el D'Hondt, así que las
+  preguntas sobre escaños llevan su probabilidad.
+- Preguntas que se pueden contestar "según esto" (cada subsección es una):
+  1. ¿Qué voto y cuántos escaños tiene cada partido en cada provincia?
+  2. ¿Dónde se disputa el escaño más reñido, y entre quién?
+  3. ¿Quién tiene más fuerza, VOX o Adelante Andalucía, entre quién y en
+     qué provincias?
+  4. ¿Cuántos votos le faltan a un partido para arrebatar un escaño, y entre
+     quién están los que no votan y le votarían?
+  5. ¿Cómo vota cada grupo de edad, sexo y estudios? ¿Dónde vota VOX la
+     gente joven?
+- Lo de siempre: casa media, octubre de 2026, participación del 70,4 %, sin
+  el error del consenso (las horquillas son las de "si las encuestas no se
+  equivocan todas a la vez").
+:::
+
+```{r escanos-provincia}
+library(DT)
+
+esc <- readRDS(file.path(dir_esc, "escenarios.rds"))
+i_base <- which(esc$escenarios == part_base)
+votos_prov <- esc$votos["seg", i_base, , , ] # draw x provincia x partido, en votos
+prov_ref <- esc$prov_ref
+partidos <- dimnames(votos_prov)[[3]]
+n_draws <- dim(votos_prov)[1]
+n_prov <- dim(votos_prov)[2]
+
+dhondt <- function(v, escanos) {
+  r <- setNames(numeric(length(v)), names(v))
+  for (i in seq_len(escanos)) {
+    k <- which.max(v / (r + 1))
+    r[k] <- r[k] + 1
+  }
+  r
+}
+# umbral del 3 % sobre el voto válido con blancos; BLANCO y OTROS no compiten
+reparto <- function(v, escanos) {
+  cuota <- v / sum(v)
+  v[cuota < 0.03] <- 0
+  v[c("OTROS", "BLANCO")] <- 0
+  dhondt(v, escanos)
+}
+
+# D'Hondt en cada draw y provincia
+escanos_prov <- array(0, dim(votos_prov), dimnames(votos_prov))
+for (d in seq_len(n_draws)) {
+  for (i in seq_len(n_prov)) {
+    escanos_prov[d, i, ] <- reparto(votos_prov[d, i, ], prov_ref$diputados[i])
+  }
+}
+stopifnot(all(apply(escanos_prov, 1, sum) == 350))
+
+# % de voto en cada draw y provincia
+total_prov <- apply(votos_prov, c(1, 2), sum)
+pct_prov <- 100 * votos_prov / array(total_prov, dim(votos_prov))
+```
+
+### Voto y escaños por provincia
+
+::: {.callout-warning}
+## Por escribir
+
+- Cómo se lee la tabla: una fila por provincia y partido, con el filtro de
+  arriba para buscar. Mediana e intervalo del 90 % del voto; escaños
+  esperados (media), mediana e intervalo; probabilidad de sacar al menos
+  uno.
+- Ejemplos para el texto: alguna provincia donde un partido pequeño tenga
+  una probabilidad intermedia de escaño.
+:::
+
+```{r tabla-provincias}
+resumen <- function(x, f) apply(x, c(2, 3), f)
+q_entero <- function(p) function(x) quantile(x, p, type = 1, names = FALSE)
+
+tabla_prov <- tibble(
+  provincia = rep(prov_ref$provincia, times = length(partidos)),
+  partido = rep(partidos, each = n_prov),
+  voto = as.vector(resumen(pct_prov, median)),
+  voto_q05 = as.vector(resumen(pct_prov, q_entero(0.05))),
+  voto_q95 = as.vector(resumen(pct_prov, q_entero(0.95))),
+  escanos_media = as.vector(resumen(escanos_prov, mean)),
+  escanos_q05 = as.vector(resumen(escanos_prov, q_entero(0.05))),
+  escanos_q95 = as.vector(resumen(escanos_prov, q_entero(0.95))),
+  p_escano = 100 * as.vector(resumen(escanos_prov, function(x) mean(x >= 1)))
+) |>
+  filter(voto >= 1, !partido %in% c("OTROS", "BLANCO")) |>
+  arrange(provincia, desc(voto))
+
+datatable(
+  tabla_prov,
+  rownames = FALSE,
+  colnames = c(
+    "Provincia",
+    "Partido",
+    "Voto (%)",
+    "p5 (%)",
+    "p95 (%)",
+    "Escaños (media)",
+    "Escaños p5",
+    "Escaños p95",
+    "P(≥ 1 escaño) %"
+  ),
+  filter = "top",
+  options = list(pageLength = 10, scrollX = TRUE)
+) |>
+  formatRound(columns = c(3:6, 9), digits = 1, dec.mark = ",", mark = ".")
+```
+
+### El escaño más reñido
+
+::: {.callout-warning}
+## Por escribir
+
+- El último escaño que reparte el D'Hondt en cada provincia es el que se
+  adjudica con el cociente más bajo. En cada draw: quién se lo lleva y qué
+  partido se quedó más cerca de quitárselo.
+- Arriba de la tabla, las provincias más abiertas (nadie se lleva ese
+  escaño en más de la mitad de los draws).
+:::
+
+```{r escano-renido}
+ultimo <- lapply(seq_len(n_prov), function(i) {
+  v <- votos_prov[, i, ]
+  v[, c("OTROS", "BLANCO")] <- 0
+  v[pct_prov[, i, ] < 3] <- 0
+  s <- escanos_prov[, i, ]
+  # se lo lleva: el partido con escaño y el cociente más bajo
+  cociente_ganado <- v / s
+  cociente_ganado[s == 0] <- Inf
+  lleva <- max.col(-cociente_ganado, ties.method = "first")
+  # casi: el mejor cociente siguiente de los demás partidos
+  cociente_siguiente <- v / (s + 1)
+  cociente_siguiente[v == 0] <- -1
+  cociente_siguiente[cbind(seq_len(n_draws), lleva)] <- -1
+  contra <- max.col(cociente_siguiente, ties.method = "first")
+  tibble(
+    provincia = prov_ref$provincia[i],
+    lleva = partidos[lleva],
+    contra = partidos[contra]
+  )
+}) |>
+  bind_rows()
+
+apertura <- ultimo |>
+  count(provincia, lleva) |>
+  summarise(p_favorito = max(n) / sum(n), .by = provincia)
+
+tabla_renido <- ultimo |>
+  count(provincia, lleva, contra, name = "draws") |>
+  mutate(pct = 100 * draws / sum(draws), .by = provincia) |>
+  filter(pct >= 5) |>
+  left_join(apertura, by = "provincia") |>
+  arrange(p_favorito, provincia, desc(pct)) |>
+  transmute(
+    provincia,
+    par = paste0(lleva, "-", contra),
+    pct,
+    p_favorito = 100 * p_favorito
+  )
+
+datatable(
+  tabla_renido,
+  rownames = FALSE,
+  colnames = c(
+    "Provincia",
+    "Se lo lleva-casi se lo lleva",
+    "% de draws",
+    "% del favorito al último escaño"
+  ),
+  filter = "top",
+  options = list(pageLength = 10, scrollX = TRUE)
+) |>
+  formatRound(columns = 3:4, digits = 1, dec.mark = ",", mark = ".")
+```
+
+### ¿VOX o Adelante Andalucía?
+
+::: {.callout-warning}
+## Por escribir
+
+- Según esto, VOX saca a AA mucha ventaja en todas las provincias andaluzas
+  y en todos los grupos de edad, sexo y estudios: en ningún draw AA supera a
+  VOX en ningún grupo de la tabla de abajo.
+- Lo mejor de AA: Sevilla (probabilidad de escaño en la primera tabla) y
+  los hombres de 25 a 44 años (segunda tabla).
+- Ojo: AA solo está en el cuestionario de 5 de las 11 encuestas. En las
+  demás, el modelo no cuenta los ceros de AA como evidencia.
+:::
+
+```{r vox-aa}
+vg <- readRDS(file.path(dir_completo, "votos_grupos.rds")) # 17_votos_grupos.R
+grupos <- vg$grupos_psee |>
+  left_join(
+    prov_ref |>
+      transmute(
+        prov = as.character(as.integer(codigo_provincia)),
+        provincia,
+        ccaa,
+        diputados
+      ),
+    by = "prov"
+  ) |>
+  mutate(sexo_edad = paste(if_else(sexo == "M", "Mujeres", "Hombres"), edad))
+
+# suma los votos de los grupos que cumplen 'cond', por niveles de 'por': draw x nivel x partido
+agrega <- function(arr, cond, por) {
+  niveles <- sort(unique(grupos[[por]][cond]))
+  out <- sapply(
+    niveles,
+    function(l) {
+      cols <- which(cond & grupos[[por]] == l)
+      apply(arr[, cols, , drop = FALSE], c(1, 3), sum)
+    },
+    simplify = "array"
+  ) # draw x partido x nivel
+  aperm(out, c(1, 3, 2)) |>
+    `dimnames<-`(list(NULL, niveles, dimnames(arr)[[3]]))
+}
+a_pct <- function(a) 100 * a / array(apply(a, c(1, 2), sum), dim(a))
+
+andalucia <- prov_ref$ccaa == "Andalucía"
+p_aa_sevilla <- 100 *
+  mean(escanos_prov[, prov_ref$provincia == "Sevilla", "AA"] >= 1)
+
+tibble(
+  provincia = prov_ref$provincia[andalucia],
+  aa = apply(pct_prov[, andalucia, "AA"], 2, median),
+  vox = apply(pct_prov[, andalucia, "VOX"], 2, median),
+  p_aa_escano = 100 * apply(escanos_prov[, andalucia, "AA"] >= 1, 2, mean),
+  vox_escanos = apply(escanos_prov[, andalucia, "VOX"], 2, mean)
+) |>
+  gt() |>
+  fmt_number(-provincia, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    provincia = "",
+    aa = "AA (%)",
+    vox = "VOX (%)",
+    p_aa_escano = "P(AA ≥ 1 escaño) %",
+    vox_escanos = "Escaños VOX (media)"
+  ) |>
+  tab_caption(
+    "AA y VOX en las provincias andaluzas: voto mediano y escaños (1.000 draws)."
+  )
+
+aa_vox_grupo <- function(por) {
+  a <- a_pct(agrega(vg$votos_psee, grupos$ccaa == "Andalucía", por))
+  tibble(
+    grupo = dimnames(a)[[2]],
+    aa = apply(a[,, "AA"], 2, median),
+    vox = apply(a[,, "VOX"], 2, median),
+    p_aa_gana = 100 * apply(a[,, "AA"] > a[,, "VOX"], 2, mean)
+  )
+}
+aa_vox_grupo("sexo_edad") |>
+  gt() |>
+  fmt_number(-grupo, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    grupo = "",
+    aa = "AA (%)",
+    vox = "VOX (%)",
+    p_aa_gana = "P(AA > VOX) %"
+  ) |>
+  tab_caption("AA y VOX en Andalucía por sexo y edad (mediana de 200 draws).")
+```
+
+### ¿Quién tiene que ir a votar?
+
+::: {.callout-warning}
+## Por escribir
+
+- La pregunta: cuántos votos le faltan a un partido para sacar un escaño más
+  en una provincia, y dónde están, entre los que no votan, los que le
+  votarían.
+- Cómo se calcula, en cada draw: se suman votos solo a ese partido hasta que
+  el D'Hondt le da un escaño más. Los que no votan son N · (1 − π_cal) de
+  cada celda, y se supone que votarían como los dudosos de su celda.
+- "Alcanza" = los que no votan y votarían a ese partido son más que los
+  votos que le faltan. Es un máximo: haría falta que fueran a votar todos.
+- Dos ejemplos: AA en Sevilla y el último escaño de Asturias (PSOE, PP y VOX
+  se lo disputan). Se pueden cambiar.
+:::
+
+```{r faltan}
+# objetivo: escaños que tiene que alcanzar el partido; si es NULL, uno más que en cada draw
+faltan <- function(provincia, partido, objetivo = NULL) {
+  cond <- grupos$provincia == provincia
+  n_esc <- grupos$diputados[cond][1]
+  v_prov <- apply(vg$votos_psee[, which(cond), , drop = FALSE], c(1, 3), sum)
+  reserva <- rowSums(vg$reserva_psee[, which(cond), partido, drop = FALSE])
+  # en cada draw, votos que hay que sumar al partido para que gane un escaño (bisección)
+  x <- sapply(seq_len(nrow(v_prov)), function(d) {
+    meta <- if (is.null(objetivo)) {
+      reparto(v_prov[d, ], n_esc)[partido] + 1
+    } else {
+      objetivo
+    }
+    gana <- function(extra) {
+      v <- v_prov[d, ]
+      v[partido] <- v[partido] + extra
+      reparto(v, n_esc)[partido] >= meta
+    }
+    if (gana(0)) {
+      return(0)
+    } # ya lo tiene en este draw
+    lo <- 0
+    hi <- sum(v_prov[d, ])
+    for (it in 1:40) {
+      m <- (lo + hi) / 2
+      if (gana(m)) hi <- m else lo <- m
+    }
+    hi
+  })
+  tibble(
+    provincia,
+    partido,
+    objetivo = if (is.null(objetivo)) "uno más" else paste(objetivo, "escaño"),
+    faltan = median(x),
+    faltan_q05 = quantile(x, 0.05),
+    faltan_q95 = quantile(x, 0.95),
+    reserva = median(reserva),
+    p_alcanza = 100 * mean(x <= reserva)
+  )
+}
+
+bind_rows(
+  faltan("Sevilla", "AA", objetivo = 1),
+  faltan("Asturias", "PSOE"),
+  faltan("Asturias", "PP"),
+  faltan("Asturias", "VOX")
+) |>
+  gt() |>
+  fmt_number(
+    c(faltan, faltan_q05, faltan_q95, reserva),
+    decimals = 0,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  fmt_number(p_alcanza, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(
+    provincia = "",
+    partido = "Partido",
+    objetivo = "Objetivo",
+    faltan = "Votos que faltan (mediana)",
+    faltan_q05 = "p5",
+    faltan_q95 = "p95",
+    reserva = "No votan y le votarían",
+    p_alcanza = "P(alcanza) %"
+  ) |>
+  tab_caption(
+    "Votos que le faltan a cada partido para llegar al objetivo en el escenario base (200 draws; 0 si ya lo tiene)."
+  )
+```
+
+Y entre quién están los que no votan y votarían a AA en Sevilla:
+
+```{r reserva-grupos}
+reserva_grupo <- function(provincia, partido, por = "sexo_edad") {
+  r <- agrega(vg$reserva_psee, grupos$provincia == provincia, por)
+  tibble(
+    grupo = dimnames(r)[[2]],
+    no_votan = apply(apply(r, c(1, 2), sum), 2, median),
+    pct_partido = apply(a_pct(r)[,, partido], 2, median),
+    le_votarian = apply(r[,, partido], 2, median)
+  ) |>
+    mutate(pct_del_total = 100 * le_votarian / sum(le_votarian)) |>
+    arrange(desc(le_votarian))
+}
+reserva_grupo("Sevilla", "AA") |>
+  gt() |>
+  fmt_number(
+    c(no_votan, le_votarian),
+    decimals = 0,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  fmt_number(
+    c(pct_partido, pct_del_total),
+    decimals = 1,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  cols_label(
+    grupo = "",
+    no_votan = "No votan",
+    pct_partido = "Votarían AA (%)",
+    le_votarian = "Votarían AA",
+    pct_del_total = "% de los que votarían AA"
+  ) |>
+  tab_caption(
+    "Sevilla: los que no votan en el escenario base, por sexo y edad, y cuántos votarían a AA (mediana de 200 draws)."
+  )
+```
+
+### Por sexo, edad y estudios
+
+::: {.callout-warning}
+## Por escribir
+
+- Voto por edad y sexo en España (figura). El gradiente de edad de VOX y del
+  PSOE.
+- Ojo: el modelo no tiene mujer × edad. El efecto de ser mujer es el mismo
+  en todas las edades (en logit). Aun así, en la figura la brecha de VOX
+  cambia con la edad (unos 9 puntos a los 21-24 años, menos de 2 a partir de
+  65). Viene de la composición de cada grupo en la tabla (recuerdo y
+  estudios de hombres y mujeres jóvenes) y de la no linealidad del softmax,
+  no de una interacción. No lo he descompuesto: si va al texto, hay que
+  separar las dos cosas.
+- Por estudios (tabla).
+:::
+
+```{r edad-sexo}
+#| fig-height: 6
+espana <- rep(TRUE, nrow(grupos))
+partidos_fig <- c("PP", "PSOE", "VOX", "SUMAR")
+a <- a_pct(agrega(vg$votos_psee, espana, "sexo_edad"))
+tibble(
+  grupo = rep(dimnames(a)[[2]], times = length(partidos_fig)),
+  partido = rep(partidos_fig, each = dim(a)[2]),
+  mediana = as.vector(apply(a[,, partidos_fig], c(2, 3), median)),
+  q05 = as.vector(apply(a[,, partidos_fig], c(2, 3), quantile, 0.05)),
+  q95 = as.vector(apply(a[,, partidos_fig], c(2, 3), quantile, 0.95))
+) |>
+  separate(grupo, c("sexo", "edad"), sep = " ") |>
+  mutate(partido = factor(partido, partidos_fig)) |>
+  ggplot(aes(edad, mediana, colour = sexo, group = sexo)) +
+  geom_pointrange(
+    aes(ymin = q05, ymax = q95),
+    position = position_dodge(width = 0.4)
+  ) +
+  geom_line(position = position_dodge(width = 0.4)) +
+  facet_wrap(~partido) +
+  scale_colour_manual(values = c(Hombres = "#1f77b4", Mujeres = "#d62728")) +
+  labs(
+    x = "edad",
+    y = "% de voto",
+    colour = NULL,
+    caption = "Mediana e intervalo del 90 % (200 draws). España, escenario base, casa media."
+  ) +
+  theme_minimal() +
+  theme(legend.position = "top")
+```
+
+```{r estudios}
+a <- a_pct(agrega(vg$votos_psee, espana, "edu"))
+tibble(estudios = dimnames(a)[[2]]) |>
+  bind_cols(as_tibble(apply(a[,, principales], c(2, 3), median))) |>
+  mutate(estudios = factor(estudios, c("baja", "media", "alta"))) |>
+  arrange(estudios) |>
+  gt() |>
+  fmt_number(-estudios, decimals = 1, sep_mark = ".", dec_mark = ",") |>
+  cols_label(estudios = "Estudios") |>
+  tab_caption("Voto por nivel de estudios en España (%, mediana de 200 draws).")
+```
+
+### Los jóvenes, provincia a provincia
+
+::: {.callout-warning}
+## Por escribir
+
+- VOX entre los menores de 25 años en cada provincia (tabla con filtro).
+  Mismo aviso: el gradiente de edad es el mismo en todas las provincias (no
+  hay edad × provincia), así que las diferencias entre provincias vienen del
+  efecto provincia y de la composición (estudios, recuerdo) de sus jóvenes.
+:::
+
+```{r jovenes-provincia}
+jovenes <- grupos$edad %in% c("18-20", "21-24")
+a <- a_pct(agrega(vg$votos_psee, jovenes, "provincia"))
+a_todos <- a_pct(agrega(vg$votos_psee, espana, "provincia"))
+tabla_jovenes <- tibble(
+  provincia = dimnames(a)[[2]],
+  vox_jovenes = apply(a[,, "VOX"], 2, median),
+  vox_q05 = apply(a[,, "VOX"], 2, quantile, 0.05),
+  vox_q95 = apply(a[,, "VOX"], 2, quantile, 0.95),
+  vox_todos = apply(a_todos[,, "VOX"], 2, median),
+  psoe_jovenes = apply(a[,, "PSOE"], 2, median),
+  pp_jovenes = apply(a[,, "PP"], 2, median)
+) |>
+  arrange(desc(vox_jovenes))
+
+datatable(
+  tabla_jovenes,
+  rownames = FALSE,
+  colnames = c(
+    "Provincia",
+    "VOX 18-24 (%)",
+    "p5",
+    "p95",
+    "VOX todas las edades (%)",
+    "PSOE 18-24 (%)",
+    "PP 18-24 (%)"
+  ),
+  filter = "top",
+  options = list(pageLength = 10, scrollX = TRUE)
+) |>
+  formatRound(columns = 2:7, digits = 1, dec.mark = ",", mark = ".")
+```
+
+## Supuestos y límites
+
+::: {.callout-warning}
+## Por escribir (sección 7)
+
+- Los dudosos que entran votan como los dudosos de su celda (y los dudosos
+  sin partido, como los dudosos con partido).
+- `c_mezcla`: para las filas sin seguro / dudoso (Ateneo y unas pocas más)
+  se mezcla con un desplazamiento fijo de `r num(x_voto$c_mezcla, 3)` en logit.
+- La casa media es una elección. VOX en bruto por casa en la tabla de abajo;
+  el CIS es dos tercios de la muestra.
+- El modelo no tiene mujer × edad: no puede ver una brecha de género propia
+  de los jóvenes. La postestratificación no inventa interacciones.
+:::
+
+```{r vox-casa}
+muestra |>
+  group_by(casa) |>
+  summarise(entrevistas = n(), vox = 100 * mean(voto == "VOX")) |>
+  mutate(pct_muestra = 100 * entrevistas / sum(entrevistas)) |>
+  gt() |>
+  fmt_number(entrevistas, decimals = 0, sep_mark = ".", dec_mark = ",") |>
+  fmt_number(
+    c(vox, pct_muestra),
+    decimals = 1,
+    sep_mark = ".",
+    dec_mark = ","
+  ) |>
+  cols_label(
+    casa = "Casa",
+    entrevistas = "Entrevistas",
+    vox = "VOX, bruto (%)",
+    pct_muestra = "% de la muestra"
+  ) |>
+  tab_caption(
+    "VOX en bruto por casa (entrevistas con provincia y seguro / dudoso)."
+  )
+```
+
+## Coda
+
+::: {.callout-warning}
+## Por escribir
+:::
+
+## Referencias
+
+::: {#refs}
+:::
+
+## Apéndice: cómo se ejecuta
+
+::: {.callout-warning}
+## Por escribir (opcional, caja plegada)
+
+NumPyro frente a Stan (Stan 256 min con 8 hilos, NumPyro 52 min; medias casi
+iguales, diferencia máxima 0,095 sd), forma no centrada, glmmTMB como
+comprobación.
+:::
+
+Scripts de esta parte (desde la raíz del repo; los datos están en
+[la release](https://github.com/joscani/blog_quarto/releases/tag/mrp-multiencuesta-completo)):
+
+| Script | Qué hace |
+|---|---|
+| [`completo/10_datos_voto_seg.R`](https://github.com/joscani/blog_quarto/blob/master/2026/11/mrp-multiencuesta/completo/10_datos_voto_seg.R) | datos del modelo de voto con seguro / dudoso |
+| [`completo/11_ajusta_voto_seg.R`](https://github.com/joscani/blog_quarto/blob/master/2026/11/mrp-multiencuesta/completo/11_ajusta_voto_seg.R) | el ajuste en Stan (`mrp_voto_seg.stan`) |
+| [`completo/12_escenarios_voto_seg.R`](https://github.com/joscani/blog_quarto/blob/master/2026/11/mrp-multiencuesta/completo/12_escenarios_voto_seg.R) | escenarios de participación y escaños |
+| [`completo/numpyro/mrp_voto_seg_np.py`](https://github.com/joscani/blog_quarto/blob/master/2026/11/mrp-multiencuesta/completo/numpyro/mrp_voto_seg_np.py) | el mismo modelo en NumPyro |
+
+Para bajar los datos: `bash 2026/11/mrp-multiencuesta/completo/baja_datos.sh`.

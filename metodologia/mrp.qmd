@@ -1,0 +1,772 @@
+---
+title: "Cómo hacemos un MRP electoral"
+description: 'La receta completa de nuestro MRP de voto por provincias: datos, tabla de población, modelo, participación, recuerdo de voto, escaños y comprobaciones. Con lo que aprendimos en la serie de las generales de 2026.'
+author: 'José Luis Cañadas Reche'
+date: '2026-12-01'
+draft: true
+lang: es
+toc: true
+toc-depth: 2
+execute:
+  freeze: true
+  message: false
+  warning: false
+  echo: false
+format:
+  html:
+    fig-dpi: 300
+    fig-width: 8.88
+    fig-height: 5
+    fig-align: center
+---
+
+<!--
+BORRADOR (1 dic 2026). Página de referencia, sin código ejecutable. Las cifras
+están copiadas de fuentes ya comprobadas; cada una lleva su fuente en un
+comentario. Antes de publicar: revisar enlaces a los posts y la sección del
+recuerdo con la sensibilidad a LAMBDA (2026/11/mrp-preelectoral-cis/21_sens_lambda.R).
+Fuentes: 2026/11/mrp-multiencuesta/v-balance.qmd, GUIA.md, PLAN.md;
+2026/11/mrp-preelectoral-cis/PLAN.md; los .stan de completo/stan/.
+-->
+
+Esta página reúne en un solo sitio cómo hacemos un MRP de intención de voto. Sale de dos
+proyectos: el [MRP con varias encuestas](/2026/11/mrp-multiencuesta/index.qmd) (cinco posts,
+nueve encuestas de cuatro casas) y el MRP con el preelectoral del CIS (estudio 3584, unas
+45.000 entrevistas). Cada sección es un paso y termina con lo que aprendimos en ese paso.
+
+# La idea en un ejemplo
+
+MRP son las siglas de *multilevel regression and poststratification*. Tiene dos partes:
+
+1. **Regresión multinivel.** Un modelo estima cómo vota cada perfil de persona: provincia,
+   sexo, edad, estudios y recuerdo de voto.
+2. **Postestratificación.** Una tabla dice cuántas personas hay de cada perfil en cada
+   provincia. El voto de la provincia es la media de sus perfiles, pesada por esa tabla.
+
+Un ejemplo con una provincia y dos perfiles (celdas). Las cifras son inventadas.
+
+| Celda | Personas | Prob. de votar | Votantes | Prob. de votar a VOX | Votos a VOX |
+|---|---|---|---|---|---|
+| Jóvenes que se abstuvieron en 2023 | 100.000 | 0,40 | 40.000 | 0,25 | 10.000 |
+| Mayores que votaron al PP en 2023 | 200.000 | 0,85 | 170.000 | 0,15 | 25.500 |
+| **Provincia** | 300.000 | | 210.000 | | 35.500 |
+
+VOX saca 35.500 / 210.000 = 16,9 % en esa provincia. Si todos votaran, sacaría
+(25.000 + 30.000) / 300.000 = 18,3 %. Tener en cuenta quién vota baja a VOX, porque la celda
+donde es más fuerte vota menos. La fórmula general es:
+
+$$
+\text{voto}_{k} = \frac{\sum_c N_c \, \pi_c \, p_{ck}}{\sum_c N_c \, \pi_c},
+$$
+
+con $N_c$ las personas de la celda $c$, $\pi_c$ su probabilidad de votar y $p_{ck}$ su
+probabilidad de votar al partido $k$. Todo lo que sigue trata de estimar bien esas tres piezas.
+
+<!-- Cuentas del ejemplo: 0,40 x 100.000 = 40.000; 0,85 x 200.000 = 170.000;
+40.000 x 0,25 = 10.000; 170.000 x 0,15 = 25.500; 35.500 / 210.000 = 0,16905.
+Sin participación (todos votan): (100.000 x 0,25 + 200.000 x 0,15) / 300.000 = 0,1833. -->
+
+# Paso 1: elegir los datos
+
+Lo primero es la encuesta. Una sola encuesta grande es mucho mejor que varias pequeñas
+mezcladas. Al mezclar casas aparecen problemas que no son de estadística, sino de cuestionario:
+
+- Unas casas ofrecen un partido como respuesta y otras no (Adelante Andalucía).
+- Unas dan la provincia del entrevistado y otras solo la comunidad.
+- La pregunta de si irá a votar no se hace igual. Entre los que dan partido, dicen "10, seguro
+  que voto" el 85 % en el CIS, el 72 % en More in Common y el 66 % en 40dB.
+- Cada casa entrevista a gente distinta. Sus abstencionistas de 2023, por ejemplo, no votan
+  igual (ver el paso 6).
+
+<!-- Fuente: v-balance.qmd, problema 1 y problema 6. -->
+
+Las variables que necesitamos de cada entrevistado:
+
+| Variable | Para qué |
+|---|---|
+| Provincia | El voto se reparte por provincia (escaños) |
+| Sexo, edad, estudios | Perfiles que están en el censo |
+| Recuerdo de voto de las últimas generales | La variable que más explica el voto actual |
+| Probabilidad de ir a votar (0-10) | Quién vota (paso 4) |
+| Intención de voto y simpatía | La respuesta del modelo |
+
+Usamos **voto más simpatía**: si alguien no da partido pero dice sentirse cerca de uno, cuenta
+como ese partido. En el multiencuesta eso sumó un 8,6 % de entrevistas útiles. El voto en
+blanco es una categoría propia.
+
+<!-- 8,6 %: GUIA.md, guion del post III (22.798 -> 24.753 entrevistas). -->
+
+**Lo que aprendimos.** Una encuesta grande, con un solo cuestionario y la provincia de todos
+los entrevistados, evita casi todos los problemas que tuvimos con el multiencuesta.
+
+# Paso 2: la tabla de población
+
+La tabla de postestratificación cruza provincia × sexo × edad × estudios × recuerdo de voto.
+Tiene unas 12.300 celdas con población.
+
+## Los márgenes son hechos
+
+Hay dos fuentes oficiales:
+
+- **Censo** (INE, tabla 66600): personas por provincia × sexo × edad × estudios.
+- **Resultado de las generales anteriores** por provincia, incluida la abstención y los que
+  no podían votar (los que hoy tienen 18-20 años). Usamos el censo CER, sin residentes en el
+  extranjero.
+
+Estos totales no se tocan. Si un ajuste necesita mover el recuerdo de la población fuera del
+resultado real, el ajuste está mal planteado.
+
+## El interior es un modelo
+
+Los márgenes no dicen cuántos jóvenes de Ourense votaron al PP. Ese cruce hay que estimarlo. Lo
+hacemos en dos pasos:
+
+1. **Semilla.** Un modelo multinivel (glmmTMB) estima P(recuerdo | comunidad, sexo, edad,
+   estudios) con las encuestas. Multiplicado por el censo da una primera tabla.
+2. **IPF (*raking*).** Ajusta la semilla para que cuadre con los dos márgenes, sin cambiar sus
+   asociaciones interiores más de lo necesario.
+
+Antes usábamos como semilla las entrevistas de cada provincia, sin modelo. Con pocas entrevistas
+eso es ruido con totales correctos: 16 jóvenes del CIS en Ourense ponían al PSOE primero entre
+los jóvenes de la provincia. La semilla multinivel ganó fuera de muestra.
+
+<!-- Ourense: GUIA.md, "Semilla de la tabla a nivel de CCAA". Multinivel fuera de muestra
++0,066 nats/entrevista; ruido de celda 8,5 % frente a 23,6 % (memoria project_semilla_edad_rec). -->
+
+## Qué depende de la encuesta y qué no
+
+La tabla mezcla datos oficiales y datos de encuesta. Conviene saber qué viene de cada sitio:
+
+| Parte de la tabla | De dónde sale | ¿Puede tener sesgo de encuesta? |
+|---|---|---|
+| Personas por provincia × sexo × edad × estudios | Censo | No |
+| Recuerdo por provincia | Resultado oficial | No |
+| Recuerdo según sexo, edad y estudios | Semilla (encuesta) | Sí |
+
+Si la encuesta de la semilla tiene jóvenes que recuerdan el PSOE de más, la tabla da más
+recuerdo PSOE a los jóvenes y menos a los mayores. El total de la provincia sigue siendo
+correcto, porque lo fija el resultado oficial. **El sesgo de la semilla va a los cruces, no a
+los totales.** Al cambiar la semilla en el multiencuesta, el voto de cada provincia se movió
+como mucho 0,4 puntos. El de provincia × edad se movió hasta 10,6 puntos.
+
+<!-- 0,4 y 10,6: memoria project_semilla_edad_rec ("Al MRP le faltaba una M", 15 nov 2026). -->
+
+En España no hay datos de verdad para ese interior: ni voto validado ni participación por edad
+publicada. Lo que sí se puede hacer:
+
+1. **Validar con otra encuesta.** Medimos qué tabla predice mejor el recuerdo de los
+   entrevistados del postelectoral del CIS de 2023, que no se usaron para hacerla.
+2. **Probar otra semilla.** Hacer la tabla con la semilla de otra casa y ver qué cruces cambian.
+3. **Propagar la incertidumbre.** Una tabla *bootstrap* distinta para cada draw.
+4. **Usar los resultados por sección censal.** Es lo más parecido a datos de verdad: votos por
+   sección y composición por edad de cada sección. Da restricciones ecológicas sobre voto ×
+   edad. Lo probamos a nivel de municipio: el patrón de edad de los municipios se parecía al de
+   las encuestas (correlación 0,42), pero en Cataluña la confusión ecológica era fuerte.
+
+<!-- Municipios: memoria project_semilla_edad_rec, 46_ecologico_edad_municipios.R.
+Sección censal: no he comprobado qué publica el INE por sección y edad. -->
+
+## Ceros que hay que respetar
+
+Hay celdas que deben ser cero:
+
+- Los de 18-20 solo pueden tener recuerdo "no podía votar", y solo ellos.
+- Un partido regional no tiene recuerdo fuera de su territorio.
+- Si un partido no se presentó en una provincia, nadie lo recuerda allí. VOX no se presentó en
+  Santa Cruz de Tenerife en 2023.
+
+El último caso nos ha mordido dos veces. Cualquier paso que mezcle información de varias
+provincias (una semilla por comunidad, un predictor de grupo, un margen mezclado) tiene que
+volver a poner esos ceros.
+
+**Lo que aprendimos.**
+
+- La pregunta no es si la tabla "sale bien", sino si predice a gente que no se usó para hacerla.
+  Para eso validamos con otra encuesta: el postelectoral del CIS de 2023 (estudio 3420).
+- La tabla tiene límites conocidos. En Galicia, el recuerdo cambia con la edad más que en el
+  resto, y la semilla multinivel lo aplana.
+
+# Paso 3: el modelo de voto
+
+## La estructura
+
+El modelo es un **multinomial**: una probabilidad para cada partido, que suman uno. Para la
+persona $i$ y el partido $k$:
+
+$$
+\eta_{ik} = \alpha_k + \beta_k \,\text{mujer}_i + a^{\text{edad}}_{k} + a^{\text{estudios}}_{k}
++ a^{\text{recuerdo}}_{k} + a^{\text{CCAA}}_{k} + a^{\text{provincia}}_{k}
++ a^{\text{casa}}_{k} + a^{\text{casa} \times \text{recuerdo}}_{k}
++ b_k \, \text{ctx}_{ik} + \text{off}_{ik},
+$$
+
+y $P(\text{voto} = k) = \text{softmax}(\eta_i)_k$. Cada efecto $a$ es aleatorio, con una
+desviación típica propia de cada partido. Así el modelo decide cuánto pesa cada variable en cada
+partido.
+
+Las piezas que no son habituales:
+
+- **Predictor de grupo** ($\text{ctx}$). El logaritmo del % del partido en la provincia en las
+  generales anteriores, centrado con el nacional. Un buen predictor de área mejora mucho las
+  áreas con pocas entrevistas, porque su efecto se acerca a lo que predice el predictor y no a la
+  media nacional. Gelman y Hill (2007) lo enseñan en dos sitios: en la sección 12.6, un predictor
+  de grupo estrecha los intervalos de los efectos de grupo; en la 14.1, el MRP de opinión por
+  estados usa el voto republicano en las elecciones anteriores como predictor de estado. Va
+  siempre en el modelo. Si su coeficiente baja al añadir otra variable, es que esa variable lleva
+  la misma información, no que sobre.
+
+  <!-- Comprobado el 1 dic 2026 en ~/Downloads/Gelman_Hill2007.pdf: sec. 12.6 "Adding a
+  group-level predictor to improve inference for group coefficients"; sec. 14.1 "State-level
+  opinions from national polls", v.prev (voto republicano medio en las tres elecciones
+  anteriores). -->
+
+- **Efecto de la casa** y de la casa según el recuerdo. Solo con varias encuestas. Al
+  postestratificar usamos la "casa media".
+- **Territorio** ($\text{off}$). Un desplazamiento de −20 en el logit quita los partidos que no
+  se presentan en la provincia.
+
+## Lo que falta, se suma
+
+Dos situaciones del multiencuesta se resuelven igual: el dato que falta no se rellena, se trata
+como desconocido.
+
+- **Un partido que la encuesta no ofrecía.** La entrevista cuenta condicionada a que ese partido
+  no estaba en el menú: $P(k \mid \text{sin AA}) = p_k / (1 - p_{\text{AA}})$.
+- **La provincia que no se conoce.** El modelo suma sobre las provincias de la comunidad, con el
+  peso de cada una: $P(k) = \sum_p w_p \, P(k \mid p)$.
+
+## Detalles de cálculo
+
+- Todos los efectos en **forma no centrada** y con **suma cero** entre niveles. Con la forma
+  centrada, el modelo no convergió.
+- **NumPyro para iterar y Stan para comprobar.** El mismo modelo tarda 70 minutos en NumPyro y
+  316 en Stan. Para validar un port, comparamos las medias en unidades de desviación típica
+  posterior: todas por debajo de 0,12.
+- **Probar barato, decidir con el modelo completo.** Las regresiones logísticas de un partido
+  frente al resto se ajustan en segundos y sirven para descartar ideas. No sirven para meterlas:
+  una logística no ve la competencia entre partidos. La lengua cooficial × joven salía en la
+  logística de VOX y su efecto quedó en cero en el multinomial.
+
+<!-- 70 frente a 316 min y 0,12 sd: memoria project_semilla_edad_rec (18 nov) y
+v-balance.qmd, lecciones. Lengua: v-balance.qmd, problema 5. -->
+
+# Paso 4: quién vota
+
+## Partir la probabilidad en dos
+
+Un primer modelo daba un solo reparto de voto por celda. Al subir la participación, los que
+entraban votaban como los que ya votaban, que en cada celda son sobre todo los seguros. Ahora
+separamos a los **seguros** (dicen "10") de los **dudosos** dentro del modelo de voto:
+
+$$
+P(\text{voto}, \text{seguro} \mid c) = P(\text{voto} \mid c, \text{seguro}) \; P(\text{seguro} \mid c).
+$$
+
+- $P(\text{voto} \mid c, \text{seguro})$ sale del modelo de voto, con un efecto de ser dudoso
+  por partido, por edad y por recuerdo.
+- $P(\text{seguro} \mid c)$ sale de un modelo binomial de participación.
+
+## Calibrar la participación
+
+Los encuestados dicen que votarán más de lo que votan. Por eso desplazamos el logit de
+$P(\text{seguro})$ con una misma constante $\delta$ en todas las celdas, hasta que la
+participación total sea la del escenario:
+
+$$
+\pi^{\text{cal}}_c = \text{logit}^{-1}\!\left(\text{logit}(\pi_c) + \delta\right), \qquad
+\frac{\sum_c N_c \, \pi^{\text{cal}}_c}{\sum_c N_c} = \text{participación del escenario}.
+$$
+
+El escenario base es la participación de las generales anteriores (70,4 % del censo CER).
+
+## Un supuesto que los datos no resuelven
+
+Queda por decidir quién completa la participación:
+
+- **Método seg:** votan todos los seguros y los dudosos completan hasta el total.
+- **Método celda:** seguros y dudosos votan en la proporción que tienen en su celda.
+
+Son los dos extremos razonables y los damos como rango. En el multiencuesta, VOX iba del 18,9 %
+(celda) al 19,6 % (seg), unos 2-3 escaños.
+
+<!-- 18,9 / 19,6: v-balance.qmd, comentario del problema 2 (18 nov). -->
+
+## Los indecisos
+
+Voto más simpatía reduce los indecisos, pero no los elimina. Hoy, quien no da partido ni
+simpatía sale del modelo de voto. Sigue contando en la participación, y al postestratificar se
+supone que **vota como los decididos de su celda** (mismo perfil, mismo recuerdo, seguro o
+dudoso).
+
+Es un supuesto fuerte, porque los indecisos son otra gente. En el multiencuesta, el 48,5 % de
+los abstencionistas no seguros no daba partido, y eran algo más de izquierda por ideología que
+los que sí lo daban.
+
+<!-- 48,5 % e ideología media 0,412 frente a 0,464: GUIA.md, "Pendiente de comprobar
+(José, 2026-11-08)". Supuesto: cabecera de 2026/11/mrp-preelectoral-cis/08_postestrat.R. -->
+
+Hay tres formas de mejorarlo, de menos a más trabajo:
+
+1. **Meter en la celda lo que distingue al indeciso.** Si la ideología está en la tabla, el
+   supuesto pasa a ser "vota como los decididos de su perfil y su ideología", que es más
+   creíble. Aquí la ideología puede importar aunque mueva poco el total de los decididos.
+2. **Usar lo que el indeciso sí dice.** Muchas encuestas preguntan entre qué partidos duda o
+   la probabilidad de votar a cada partido (0-10). Con eso, la respuesta del indeciso no es un
+   dato que falta, sino un dato parcial: un conjunto de partidos posibles. Encaja en "lo que
+   falta, se suma": se suma sobre los partidos de su conjunto.
+3. **Un modelo propio de indecisión.** P(indeciso | celda) y, para ellos, un reparto con su
+   propio efecto, como el de los dudosos. Sin datos de cómo votan al final, ese efecto solo se
+   identifica con el punto 2.
+
+<!-- Sin probar ninguna. SW Demoscopia (descargas/SW_Tracking_Nacional_261128.sav) tiene
+idv_duda y prob_pp, prob_psoe, prob_vox, prob_podemos, prob_frente (comprobado). El 3584:
+no he comprobado qué preguntas de duda tiene. -->
+
+# Variables que no están en el censo
+
+Seguro o dudoso no está en el censo, y la ideología tampoco. Las dos se tratan igual. Primero
+se estima su reparto en cada celda con un modelo, y después se amplía la tabla:
+
+$$
+N_{c,t} = N_c \; P(t \mid c),
+$$
+
+con $t$ el tramo de la variable (izquierda, centro y derecha para la ideología). El modelo de
+$P(t \mid c)$ se ajusta con todos los que contestan la pregunta, den partido o no, porque la
+tabla tiene que cubrir a toda la población. Es el MRP con variables no censales de Kastellec y
+coautores.
+
+En el preelectoral del CIS, añadir la ideología movió como mucho 0,2 puntos y un escaño en los
+tres grandes. Con el recuerdo de voto dentro, la ideología añade poco al total. Puede importar
+más en los cruces.
+
+<!-- 09_ideologia.R (comprobado): tramos 1-4 / 5-6 / 7-10, NS/NC fuera; peso fijo, su
+incertidumbre no se propaga. 0,2 puntos: PLAN.md del preelectoral, l. 86. -->
+
+# Lo que falta, se suma: la misma idea cinco veces
+
+Casi todos los arreglos de este proyecto usan el mismo truco. Cuando no conocemos un dato, el
+modelo no lo rellena: suma sobre sus valores posibles, cada uno con su peso.
+
+| Lo que no conocemos | Sobre qué se suma | Peso de cada valor |
+|---|---|---|
+| Si la encuesta ofrecía un partido | Partidos del menú | Se renormaliza sin ese partido |
+| La provincia (algunas casas) | Provincias de la comunidad | Población de cada provincia |
+| Si dice "10" (casas sin la pregunta) | Seguro o dudoso | Proporción en su celda |
+| El recuerdo de los de 18-20 | Recuerdos posibles | Recuerdo de los de 21-24 de su provincia |
+| El recuerdo verdadero (si recuerdan mal) | Recuerdos verdaderos | Resultado oficial y matriz de error |
+
+Rellenar el dato (imputar) usa la respuesta dos veces: una para elegir el valor y otra para
+explicarla. Sumar la usa una vez y deja la incertidumbre dentro del modelo.
+
+# Paso 5: los que no tienen recuerdo
+
+Los de 18-20 años no podían votar en 2023. No tienen recuerdo, y eso causa dos problemas:
+
+1. No les llega lo que se votó en su provincia, que al resto le llega por el recuerdo.
+2. El modelo no puede separar el efecto de su edad del de no tener recuerdo: siempre van juntos.
+
+La solución es un **recuerdo latente**: el que habrían tenido. El modelo calcula la probabilidad
+de su respuesta con cada recuerdo posible y las suma:
+
+$$
+P(\text{respuesta}) = \sum_r \text{peso}(r) \; P(\text{respuesta} \mid \text{recuerdo} = r),
+$$
+
+donde $\text{peso}(r)$ es el reparto del recuerdo entre los de 21-24 años de su provincia y
+sexo. No se imputa un valor: la respuesta de cada joven entra una sola vez. Además, el predictor
+de grupo de los jóvenes cubre hasta los 24 años, porque a partir de los 25 su pendiente
+desaparece.
+
+<!-- Modelo: completo/stan/mrp_voto_seg_lr.stan (comprobado). Corte en 24: memoria
+project_semilla_edad_rec (pendiente VOX 0,64 / 0,56 / ~0). Ejemplo completo de Gipuzkoa en
+v-balance.qmd, problema 4. -->
+
+# Paso 6: el recuerdo que se recuerda mal
+
+La corrección por recuerdo es la que más mueve el resultado. Supone que la gente recuerda bien.
+No es del todo cierto.
+
+## Dos causas del mismo síntoma
+
+Los entrevistados declaran más voto al PSOE y mucha menos abstención de la que hubo. En el
+preelectoral del CIS, el 34,4 % recuerda PSOE (fue el 21,1 % del censo) y el 9,5 % se abstuvo
+(fue el 28,3 %). Ese hueco tiene dos causas posibles:
+
+| Causa | Ejemplo | Qué hace falta |
+|---|---|---|
+| Selección | Los abstencionistas contestan menos | Pesar por el resultado real (lo que hacemos) |
+| Mal recuerdo | Quien votó Sumar y hoy vota PSOE dice "PSOE" | Corregir el recuerdo declarado |
+
+<!-- 34,4 / 21,1 / 9,5 / 28,3: salida de LAMBDA=0.5 en 01b_tabla_3584.R (1 dic 2026),
+% del censo; declarado = margen de la semilla (censo x P(rec | celda) del 3584). -->
+
+Siguiendo a cada generación entre el postelectoral del CIS de 2023 y las encuestas de 2026,
+vimos que la mitad del desvío ya estaba en 2023 (selección) y la otra mitad apareció después
+(mal recuerdo).
+
+## La versión rápida: ponderar "al λ %"
+
+Muchas casas ponderan por recuerdo "al 50 %" o "al 60 %". El objetivo de cada recuerdo pasa a
+ser una mezcla:
+
+$$
+\text{objetivo}_r = \lambda \cdot \text{resultado real}_r + (1 - \lambda) \cdot \text{recuerdo declarado}_r.
+$$
+
+Con $\lambda = 1$ se supone que todo el hueco es selección. Con $\lambda = 0$, que todo es mal
+recuerdo. En el preelectoral del CIS, con $\lambda = 0{,}5$, el recuerdo PSOE de la tabla pasa a
+ser el 27,7 % del censo.
+
+En un MRP, $\lambda$ solo cambia el margen de recuerdo de la tabla. El modelo de voto no cambia,
+así que probarlo es barato.
+
+Lo probamos después del 29-N. En el preelectoral del CIS, bajar $\lambda$ empeora el resultado:
+
+| λ | PSOE (%) | PP (%) | VOX (%) | Error medio (puntos) |
+|---|---|---|---|---|
+| 0 | 35,3 | 22,2 | 17,4 | 4,8 |
+| 0,5 | 32,0 | 24,8 | 18,6 | 3,5 |
+| 0,75 | 30,2 | 26,1 | 19,4 | 2,9 |
+| 1 | 28,4 | 27,5 | 20,1 | 2,5 |
+| Resultado 29-N | 28,9 | 33,0 | 16,1 | — |
+
+**Método:** MRP sin ideología, participación del 70,4 %, media de 1.000 draws. El error medio
+es la media de |MRP − real| en PSOE, PP, VOX y los Frentes (FA, Compromís, Ara Més y UPC).
+
+En una encuesta de SW Demoscopia de la misma semana, en cambio, ponderar al 40-60 % sí
+mejoraba. Allí el problema era un exceso de recuerdo PSOE. En el CIS, el problema es el reparto
+entre PP y VOX, y $\lambda$ no lo toca: mueve sobre todo la abstención y el PSOE.
+
+<!-- Tabla: 2026/11/mrp-preelectoral-cis/datos/sens_lambda_3584.csv (21_sens_lambda.R,
+1 dic 2026). SW: scratchpad del 1 dic, sw_lambda.R (voto directo ponderado, P3; error medio
+2,0 / 1,0 / 0,8 / 1,1 con λ 0 / 0,4 / 0,6 / 1). -->
+
+## La versión correcta: un recuerdo latente con error
+
+$\lambda$ es una forma reducida: un solo número para todos los partidos y provincias, y una
+tabla cuyo margen de recuerdo no describe a ninguna población real. La versión coherente trata
+el recuerdo verdadero como latente, como con los jóvenes, y añade una probabilidad de declarar
+uno distinto (un modelo de error de clasificación):
+
+$$
+P(\text{voto}, \text{recuerdo declarado} \mid x) = \sum_{r^*} P(\text{voto} \mid r^*, x)\;
+P(r^* \mid x)\; P(\text{recuerdo declarado} \mid r^*, \text{voto}).
+$$
+
+La tabla se queda con el resultado real, que es el reparto de $r^*$. El problema es identificar
+la última pieza, la matriz de error. Con una sola encuesta no se puede sin supuestos. Lo que
+aprendimos:
+
+- **Sin datos externos, la identifica la forma del modelo, no los datos.** Una versión con error
+  solo dentro de cada bloque (Sumar → PSOE, PP → VOX) empeoró el reparto entre PP y VOX en el
+  preelectoral del CIS.
+- **La matriz de error tiene que venir de fuera:** el postelectoral de 2023 para el error de
+  partida y la serie del CIS para su deriva en el tiempo, como priors.
+- **La abstención y los bloques son problemas distintos.** El hueco de la abstención es sobre
+  todo selección. El mal recuerdo pesa más dentro de cada bloque.
+- **No se arregla en la tabla.** Corregir la tabla con el desvío de 2023 movía el recuerdo de la
+  población fuera del resultado real.
+
+<!-- Bloques en el 3584: PLAN.md del preelectoral, l. 86 (PP 27,1, VOX 20,9 frente a 33,0 /
+16,1 del 29-N). Tabla corregida: v-balance.qmd, problema 7 (VOX 22,6 %). -->
+
+## Cómo estimar la matriz de error
+
+Esta parte está sin probar. Es el esquema que seguiríamos.
+
+En una sola encuesta, la cuota de recuerdo declarada dentro de un bloque mezcla dos cosas:
+
+$$
+\operatorname{logit}(\text{cuota declarada}_t) = \operatorname{logit}(\text{cuota del 23-J}) + s + d(t),
+$$
+
+donde $s$ es la selección (quién contesta) y $d(t)$ es la deriva por mal recuerdo, que crece con
+el tiempo desde la elección. Una encuesta solo ve la suma $s + d(t)$. Para separarlas hacen falta
+dos supuestos:
+
+1. En el postelectoral, a pocas semanas de la elección, casi nadie recuerda mal: $d(0) \approx 0$.
+   El hueco con el resultado real es, entonces, selección.
+2. La selección de una misma casa no cambia con el tiempo.
+
+Con esos supuestos, el trabajo se hace en dos modelos:
+
+1. **La deriva.** Los datos son la cuota declarada de cada bloque en cada barómetro de la casa
+   desde el postelectoral, con su error muestral. $d(t)$ es un paseo aleatorio, o una función
+   creciente del tiempo, con $d(0) = 0$. La salida es la posterior de $d(t)$ en la fecha de la
+   encuesta que se va a modelizar.
+2. **El MRP con recuerdo latente.** Es el modelo de esta sección. La posterior de la deriva entra
+   como prior de la matriz de error, y la tabla se queda con el resultado real.
+
+La prueba es repetirlo un ciclo antes: la deriva con los barómetros de 2020 a 2023, el MRP con el
+preelectoral de 2023 y la comparación con el 23-J. Es el único caso en el que se conoce la
+verdad.
+
+Este esquema corrige el mal recuerdo. No corrige que dentro de un grupo de recuerdo contesten
+unos más que otros (ver "El riesgo de amplificación").
+
+<!-- Base: 2026/11/mrp-multiencuesta/track10/stan/mrp_cis_rld.stan (m_izq, m_der, s_izq,
+s_der; prior de la deriva) y track10/11_deriva_cis.R (deriva a mano: 3420 frente a la media
+de 3567, 3571, 3577 y 3582). Comprobado el 2 dic 2026. Añadido el 2 dic 2026. -->
+
+## Corregir el mal recuerdo puede empeorar
+
+Lo probamos en el preelectoral del CIS con datos externos. Supusimos que quién contesta al CIS no
+cambió desde 2023. Entonces, dentro de cada bloque, la muestra debería tener el reparto de
+recuerdo del postelectoral de 2023, y el exceso de 2026 es mal recuerdo.
+
+| Bloque | Resultado 23-J | Postelectoral 2023 | Preelectoral 2026 |
+|---|---|---|---|
+| PSOE / (PSOE + Sumar) | 0,720 | 0,652 | 0,769 |
+| VOX / (PP + VOX) | 0,273 | 0,239 | 0,309 |
+
+Con esa corrección, el 21 % de quienes recuerdan PSOE y votan PSOE pasa a recuerdo Sumar, y el
+29 % de quienes recuerdan VOX y votan VOX pasa a recuerdo PP. El resultado empeora:
+
+| Partido | Recuerdo declarado (%) | Recuerdo corregido (%) | Resultado 29-N (%) |
+|---|---|---|---|
+| PP | 25,8 | 24,8 | 33,0 |
+| PSOE | 28,3 | 29,5 | 28,9 |
+| VOX | 21,1 | 22,4 | 16,1 |
+| Frentes | 6,5 | 5,4 | 6,7 |
+
+**Método:** voto más simpatía, ponderado por raking a sexo × edad, provincia, estudios y
+recuerdo del 23-J. Sin modelo multinivel. El error medio en los cuatro pasa de 3,3 a 4,1 puntos.
+
+Tiene una explicación. Quien pasó del PP a VOX y declara "VOX" parece un votante fiel de VOX.
+Ponderar por recuerdo baja el peso del grupo "recuerda VOX", que está inflado, y con él el de
+esos cambiantes. Así, **el mal recuerdo hace que la ponderación por recuerdo subestime los
+cambios desde 2023**, y corregirlo los agranda. En el preelectoral del CIS, el cambio ya era
+excesivo.
+
+<!-- 2026/11/mrp-preelectoral-cis: versión barata en el scratchpad del 1 dic 2026
+(rl_barato_3584.R). Bloques con PESO; 23-J de la memoria del proyecto. -->
+
+## El riesgo de amplificación
+
+Ponderar por recuerdo corrige quién falta **entre** grupos de recuerdo. No corrige quién falta
+**dentro** de un grupo, y puede empeorarlo.
+
+Un ejemplo con cifras inventadas. En la población, 100 personas votaron al PP en 2023: 80 siguen
+con el PP y 20 se han ido a VOX. Contestan a la encuesta solo 50, y no al azar: contestan menos
+los del PP moderado.
+
+| | Población | Contestan | Peso tras ponderar por recuerdo | Votos que representan |
+|---|---|---|---|---|
+| Recuerdan PP, hoy PP | 80 | 35 | 2 | 70 |
+| Recuerdan PP, hoy VOX | 20 | 15 | 2 | 30 |
+| **Total** | 100 | 50 | | 100 |
+
+Ponderar por recuerdo devuelve al grupo sus 100 personas, pero con el reparto de quienes
+contestan: un 30 % a VOX, cuando en la población es un 20 %. Cuanto más falta del grupo, más
+peso recibe lo que queda, y más se multiplica su sesgo.
+
+Lo mismo pasa con los abstencionistas: en las muestras son pocos y en la población casi un
+tercio, así que lo peculiar de los que contestan pesa mucho (ver "Un MRP para cada casa").
+
+Ningún modelo de recuerdo lo arregla, porque el sesgo está en el voto actual de gente que
+recuerda bien. Lo que ayuda:
+
+- **Variables que expliquen por qué no contestan.** Si la ideología o el interés por la política
+  explican quién falta dentro del grupo, ponerlas en la celda reduce el sesgo. Es la misma idea
+  que con los indecisos.
+- **Comparar casas.** Un sesgo así suele ser propio de una encuesta. En el preelectoral del CIS,
+  el 21 % de quienes recordaban PP decían VOX. En los barómetros del CIS de junio a octubre era el
+  13 %, y en otras casas, entre el 11 % y el 16 %. Ese desacuerdo era la señal.
+- **Contarlo como incertidumbre.** Sin un dato externo de cómo vota hoy el votante del PP de
+  2023, no se puede corregir. Solo se puede dar como rango.
+
+<!-- Ejemplo: 35 x 2 = 70; 15 x 2 = 30; 30 / 100 = 30 %. Cifras de casas:
+hipotesis_cis_derecha.R (scratchpad del 1 dic 2026), sin ponderar, voto + simpatía:
+3584 21,3 %; barómetros CIS 12,6 %; Ateneo 10,9; 40dB 12,9; MIC 15,2; SW 16,4 (intención
+directa). Sin relación por comunidad entre falta de PP y PP -> VOX (Spearman −0,08). -->
+
+
+# Un MRP para cada casa
+
+Con varias casas en el mismo modelo, se puede postestratificar con el efecto de una sola casa en
+vez de la media. El modelo y la tabla son los mismos: solo cambia la "cocina". Así se separa lo
+que es método de lo que es muestra.
+
+| Casa | VOX publicado (%) | VOX con el MRP de esa casa (%) |
+|---|---|---|
+| CIS | 16,6 | 16,8 |
+| Ateneo | 19,5 | 19,5 |
+| More in Common | 19,4 | 20,7 |
+| 40dB | 17,9 | 21,6 |
+
+<!-- v-balance.qmd, comentario del problema 6 (18 nov 2026): media jun-oct de lo publicado;
+MRP con CASA= en 21_posterior_celdas.R, al 70,4 %. -->
+
+Con la misma cocina, el CIS y Ateneo dan lo que publican. 40dB da casi cuatro puntos más. La
+causa son sus abstencionistas de 2023: el 33 % dice VOX, frente al 18 % en el CIS. En la
+población, los abstencionistas son casi un tercio, así que el MRP multiplica su peso.
+
+<!-- 33 % y 17,8 %: v-balance.qmd, comentario del problema 6. -->
+
+Un MRP separado para cada casa también es posible, pero solo con casas grandes. Con una sola
+casa, el modelo no puede estimar un efecto de casa, y la semilla de la tabla sale de esa misma
+casa.
+
+**Lo que aprendimos.** El desacuerdo entre casas no es ruido que desaparece al promediar. Es
+incertidumbre sobre el resultado, y debería estar en los intervalos.
+
+# Paso 7: de la posterior a los escaños
+
+Para cada draw de la posterior:
+
+1. Calculamos $p_{ck}$ en cada celda, separando seguros y dudosos.
+2. Calibramos la participación al escenario.
+3. Postestratificamos por provincia con la fórmula del principio.
+4. Repartimos los escaños de cada provincia con D'Hondt y el umbral del 3 %.
+
+Así cada draw da un parlamento, y las horquillas de escaños salen directamente.
+
+## La incertidumbre que el modelo no ve
+
+La posterior solo recoge el error muestral del modelo de voto. Faltan tres fuentes:
+
+- **La tabla.** Su interior es una estimación. Se puede propagar con tablas *bootstrap* de la
+  semilla: una tabla distinta para cada draw.
+- **La casa.** Con varias casas, la "casa media" esconde su desacuerdo. Lo correcto es predecir
+  para una casa nueva, sacada de la distribución de casas que estima el modelo.
+- **El error de las encuestas.** Las encuestas fallan juntas. Para el preelectoral añadimos el
+  error histórico del promedio de encuestas, ajustado por la antelación, y choques geográficos.
+  Con esa capa, la probabilidad de mayoría de PP + VOX bajó del 100 % al 85 %.
+
+<!-- 100 % -> 85,1 %: PLAN.md del preelectoral, capa de error (20_error_encuesta.R). -->
+
+# Paso 8: comprobar
+
+Estas comprobaciones son parte del método, no un extra:
+
+- **Datos falsos.** Simulamos encuestas con un voto conocido y comprobamos que el modelo lo
+  recupera. Medimos el error por provincia y la cobertura de los intervalos. En el preelectoral:
+  error medio de 0,42 puntos por provincia y cobertura del 86 % para intervalos del 90 %.
+- **Fuera de muestra.** La tabla y las variantes del modelo se eligen por cómo predicen a gente
+  que no se usó para ajustarlas.
+- **Frente al bruto.** Cada resultado sorprendente se compara con los datos sin modelo,
+  reponderados por recuerdo. Un resultado sorprendente es un posible error hasta encontrar su
+  causa.
+- **Comprobaciones en el código.** Los scripts se paran si los porcentajes no suman 100, si
+  los escaños no suman 350 o si la tabla no cuadra con sus márgenes.
+
+<!-- 0,42 y 86,3 %: PLAN.md del preelectoral (cadena completa con datos falsos). -->
+
+# Qué salió el 29-N
+
+El MRP del preelectoral del CIS (campo del 7 al 30 de octubre) frente al resultado provisional:
+
+| Partido | MRP (%) | Resultado (%) | Diferencia (puntos) |
+|---|---|---|---|
+| PP | 27,5 | 33,0 | −5,5 |
+| PSOE | 28,4 | 28,9 | −0,5 |
+| VOX | 20,1 | 16,1 | +4,0 |
+
+El MRP acertó con el PSOE y se equivocó en el reparto entre PP y VOX. El MRP no crea votos:
+corrige la composición de la muestra. Si los entrevistados de un perfil votan distinto que la
+población de ese perfil, el MRP lo hereda. Dentro del propio campo del CIS, el paso de PP a VOX
+subía semana a semana, y el modelo no tenía un término de fecha.
+
+<!-- MRP sin ideología al 70,4 %: PLAN.md del preelectoral, l. 86. Resultado provisional
+(El País, 99,9 %, sobre válidos): 2026/10/full-bayesian/21_postmortem_nacional.R.
+PP -> VOX por semanas: PLAN.md, l. 87 (19,9 a 23,3 %). -->
+
+Ponderar el recuerdo a medias no lo arregla (ver el paso 6): con cualquier $\lambda$ menor que
+1, el error medio sube.
+
+# Qué mejorar
+
+El 29-N falló el reparto entre PP y VOX. Estas mejoras van ordenadas por cuánto atacan ese
+error. Ninguna está probada todavía.
+
+1. **Un término de fecha de campo.** Dentro del campo del preelectoral, el paso de PP a VOX
+   subió semana a semana. El modelo de voto no tiene fecha y promedia todo el campo. Un término
+   de tendencia llega solo hasta el último día de campo, no hasta el día de la elección.
+2. **El recuerdo latente con una matriz de error estimada fuera.** La deriva del mal recuerdo
+   sale de un modelo aparte con la serie de barómetros del CIS desde el postelectoral de 2023.
+   Su posterior entra en el MRP como prior de la matriz de error (ver el paso 6).
+3. **Un backtest con el preelectoral de 2023.** Las mejoras 1 y 2 se juzgan por si habrían
+   acertado más el 23-J. En 2023 también habían pasado más de tres años desde las generales
+   anteriores, así que es la prueba natural para el mal recuerdo.
+4. **Los indecisos como dato parcial.** Usar entre qué partidos dudan o su probabilidad de
+   votar a cada uno (ver "Los indecisos").
+5. **La incertidumbre de la tabla y de la casa.** Tablas *bootstrap* y predicción para una casa
+   nueva (ver "La incertidumbre que el modelo no ve"). No cambia la estimación central, pero
+   hace honestas las horquillas.
+
+Lo que ya probamos y no mejoró:
+
+- La ideología en el voto: mueve el total unas 0,2 puntos.
+- Ponderar el recuerdo con $\lambda < 1$: siempre empeora (ver el paso 6).
+- La interacción comunidad × recuerdo: no aporta.
+- Un *raking* provincial para cuadrar el total nacional: mueve escaños sin un backtest que lo
+  respalde.
+
+<!-- PP -> VOX por semanas: PLAN.md del preelectoral, l. 87 (19,9 a 23,3 %). Ideología 0,2:
+PLAN.md del preelectoral (23 nov). CCAA x recuerdo: decisión del 12 nov (PLAN.md). Raking
+provincial: descartado el 4 nov (metodologia/reparto-provincial.qmd). Añadido el 2 dic 2026. -->
+
+# Lecciones
+
+1. **Una encuesta grande antes que muchas pequeñas.** Mezclar casas da tamaño, pero hereda sus
+   desacuerdos.
+2. **Los márgenes son hechos; el interior, un modelo.** No se mueven los totales oficiales para
+   arreglar otra cosa. El sesgo de la encuesta que hace la semilla va a los cruces, no a los
+   totales.
+3. **El predictor de grupo va siempre.**
+4. **Lo que falta, se suma.** Partidos no preguntados, provincias desconocidas y recuerdos que
+   no existen se tratan como desconocidos, no se rellenan.
+5. **Las variables no censales amplían la tabla.** Primero un modelo de su reparto en cada
+   celda; después, la tabla con esa variable.
+6. **Los supuestos que los datos no resuelven se dan como rango.** Quién completa la
+   participación, qué casa acierta, cuánto pesa el recuerdo.
+7. **Probar barato, decidir con el modelo completo.**
+8. **La posterior no es toda la incertidumbre.** Tabla, casa y error de las encuestas van aparte.
+9. **El recuerdo de voto es la mejor variable y la más frágil.** Corregir su error exige datos
+   externos, no más supuestos.
+10. **Ponderar por recuerdo amplifica la selección dentro de cada grupo.** Cuanto más falta de
+    un grupo, más pesa lo que queda. El desacuerdo entre casas es la mejor señal.
+
+# Referencias
+
+- Gelman, A. y Little, T. C. (1997). Poststratification into many categories using hierarchical
+  logistic regression. *Survey Methodology*, 23(2), 127-135.
+  [Statistics Canada](https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19970023616).
+  (El artículo que propone el MRP.)
+- Gelman, A. y Hill, J. (2007). *Data Analysis Using Regression and Multilevel/Hierarchical
+  Models*. Cambridge University Press. (Secciones 12.6, predictores de grupo, y 14.1, opinión
+  por estados desde encuestas nacionales.)
+- Kastellec, J. P., Lax, J. R., Malecki, M. y Phillips, J. H. (2015). Polarizing the electoral
+  connection: Partisan representation in Supreme Court confirmation politics. *The Journal of
+  Politics*, 77(3), 787-804. <https://doi.org/10.1086/681261>. (Amplía la tabla de
+  postestratificación con una variable que no está en el censo.)
+- Kuriwaki, S., Ansolabehere, S., Dagonel, A. y Yamauchi, S. (2024). The geography of racially
+  polarized voting: Calibrating surveys at the district level. *American Political Science
+  Review*, 118(2), 922-939. <https://doi.org/10.1017/S0003055423000436>. (Construye tablas de
+  postestratificación por distrito y las calibra con resultados conocidos.)
+- Lopez-Martin, J., Phillips, J. H. y Gelman, A. (2022). *Multilevel Regression and
+  Poststratification Case Studies*. <https://bookdown.org/jl5522/MRP-case-studies/>.
+  (Capítulo 2: MRP con variables no censales.)
+- Park, D. K., Gelman, A. y Bafumi, J. (2004). Bayesian multilevel estimation with
+  poststratification: State-level estimates from national polls. *Political Analysis*, 12(4),
+  375-385. (MRP con encuestas preelectorales, comparado con el resultado de cada estado.)
+- Trangucci, R., Ali, I., Gelman, A. y Rivers, D. (2018). Voting patterns in 2016: Exploration
+  using multilevel regression and poststratification (MRP) on pre-election polls. Preprint,
+  <https://arxiv.org/abs/1802.00842>. (MRP electoral con un modelo de participación y otro de
+  voto.)
+
+<!-- Comprobadas el 1 dic 2026 (búsqueda web y lectura del índice y del capítulo 2 del bookdown):
+autores, año, revista, volumen, páginas y DOI. Lopez-Martin et al.: fecha 2022-05-16 en el
+índice; el capítulo 2 cita a Kastellec et al. 2015. Trangucci et al.: sin revista, solo arXiv.
+Quitado "voto pasado imputado" de Trangucci: no lo he comprobado en el texto. -->
+
+# Los posts de la serie
+
+- [MRP y raking: postestratificar sin tener la conjunta](/2026/10/mrp-raking/index.qmd)
+- [MRP con varias encuestas (I): nueve encuestas y una tabla de postestratificación](/2026/11/mrp-multiencuesta/index.qmd)
+- [MRP con varias encuestas (II): el modelo, de las provincias a los escaños](/2026/11/mrp-multiencuesta/ii-modelo.qmd)
+- [MRP con varias encuestas (III): voto más simpatía, participación](/2026/11/mrp-multiencuesta/iii-participacion.qmd)
+- [MRP con varias encuestas (IV): Y ahora, a jugar con el MRP](/2026/11/mrp-multiencuesta/iv-a-jugar.qmd)
+- [MRP con varias encuestas (V y último): balance de un experimento](/2026/11/mrp-multiencuesta/v-balance.qmd)
+- [Cómo repartimos el voto por provincias](/metodologia/reparto-provincial.qmd)

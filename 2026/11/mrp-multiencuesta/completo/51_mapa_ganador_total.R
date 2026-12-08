@@ -16,8 +16,10 @@ suppressPackageStartupMessages({
   library(sf)
 })
 variante <- Sys.getenv("VARIANTE", "")
-stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp"))
+stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp", "semilla_mn_lr", "semilla_mn_lr_np24", "semilla_mn_lr_c24"))
 suf <- if (variante == "") "" else paste0("_", variante)
+# FUENTE=numpyro (18 nov 2026): salidas de 21 con FUENTE=numpyro (sufijo _numpyro)
+if (Sys.getenv("FUENTE", "stan") == "numpyro") suf <- paste0(suf, "_numpyro")
 # PART=70 (17 nov 2026): posterior_celdas_70 (participación del 23-J, 70,4 %);
 # por defecto, 80. Las salidas llevan el código de la participación.
 part_cod <- Sys.getenv("PART", "80")
@@ -76,7 +78,7 @@ pt <- suppressWarnings(st_point_on_surface(geo))
 
 pie <- paste0("MRP multiencuesta (CIS, 40dB, More in Common y Ateneo del Dato), octubre de 2026. Participación del ", part_txt, ".\n",
               "% de voto válido, media de 1.000 simulaciones. Seguridad: % de simulaciones en que ese partido es el primero. En Navarra, UPN y PP sumados.",
-              if (variante == "semilla_mn_gp") " Semilla multinivel y predictor de grupo." else "",
+              if (variante == "semilla_mn_gp") " Semilla multinivel y predictor de grupo." else if (variante == "semilla_mn_lr") " Semilla multinivel, predictor de grupo y recuerdo latente de los 18-20." else if (variante == "semilla_mn_lr_np24") " Semilla multinivel, recuerdo latente de los 18-20, predictor de grupo de 18-24 y lengua cooficial." else if (variante == "semilla_mn_lr_c24") " Semilla multinivel, recuerdo latente de los 18-20 y predictor de grupo de 18-24." else "",
               "\nmuestrear-no-es-pecado.es")
 g <- ggplot(geo) +
   geom_sf(aes(fill = partido, alpha = nivel), colour = "white", linewidth = 0.15) +

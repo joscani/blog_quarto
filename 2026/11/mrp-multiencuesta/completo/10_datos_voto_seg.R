@@ -36,10 +36,28 @@ dir_datos <- file.path(dir_proy, "datos")
 dir_completo <- file.path(dir_proy, "completo", "datos")
 source(file.path(dir_proy, "00_partidos.R")) # partidos_lv, rec_lv, territorio, encuestas_con_aa
 
-enc <- readRDS(file.path(dir_completo, "encuestas_completo.rds"))
-tabla <- readRDS(file.path(dir_datos, "tabla_post_prov.rds"))
+# VARIANTE=con_nov: prueba con el 40dB de noviembre (encuestas_completo_con_pendientes.rds,
+# CON_PENDIENTES=1 en 01_armoniza.R y 01_extra.R). Salida datos_voto_seg_con_nov.rds
+# VARIANTE=tabla_ccaa: mismos datos, pesos de provincia de la tabla con semilla
+# de CCAA (14 nov 2026). Salida datos_voto_seg_tabla_ccaa.rds; no toca la base.
+variante <- Sys.getenv("VARIANTE", "")
+# VARIANTE=semilla_mn (15 nov 2026): tabla con semilla multinivel y el ajuste de
+# participación hecho con ella (fit_separado_nuts_part_semilla_mn.rds).
+stopifnot(variante %in% c("", "con_nov", "tabla_ccaa", "semilla_mn"))
+suf_mn <- if (variante == "semilla_mn") "_semilla_mn" else ""
+suf <- if (variante == "") "" else paste0("_", variante)
+enc <- readRDS(file.path(
+  dir_completo,
+  if (variante == "con_nov") "encuestas_completo_con_pendientes.rds" else "encuestas_completo.rds"
+))
+tabla <- readRDS(file.path(dir_datos, if (variante == "semilla_mn")
+  "tabla_post_prov_semilla_mn_completo.rds" else "tabla_post_prov.rds"))
 prov_ccaa <- readRDS(file.path(dir_datos, "prov_ccaa.rds"))
-lv_ii <- readRDS(file.path(dir_datos, "datos_stan.rds"))$lv # niveles del (II)
+lv_ii <- readRDS(file.path(dir_datos, paste0("datos_stan", suf_mn, ".rds")))$lv # niveles del (II)
+# meses del modelo de voto: los del (II) y, en la variante, los nuevos al final
+# (así el índice de 2026-10, el mes de la postestratificación, no cambia)
+meses <- c(lv_ii$mes, setdiff(sort(unique(as.character(enc$mes))), lv_ii$mes))
+if (variante != "con_nov") stopifnot(identical(meses, lv_ii$mes))
 prov_lv <- levels(prov_ccaa$prov)
 voto_lv <- c(setdiff(partidos_lv, "AC"), "BLANCO")
 territorio_mod <- territorio[names(territorio) != "AC"]
@@ -68,7 +86,7 @@ dat <- enc |>
     ),
     prov = factor(prov, levels = prov_lv)
   )
-stopifnot(!anyNA(dat$voto), all(dat$mes %in% lv_ii$mes))
+stopifnot(!anyNA(dat$voto), all(dat$mes %in% meses))
 cat("entrevistas:", nrow(dat), "\n")
 print(as.data.frame(dat |> count(casa, seg)))
 
@@ -138,7 +156,7 @@ cat("\n== % seguros, todos frente a los que dan partido (voto_sim) ==\n")
 print(as.data.frame(mezcla), row.names = FALSE)
 cat("c_mezcla:", round(c_mezcla, 3), "\n\n")
 
-fp <- readRDS(file.path(dir_datos, "fit_separado_nuts_part.rds"))$fit
+fp <- readRDS(file.path(dir_datos, paste0("fit_separado_nuts_part", suf_mn, ".rds")))$fit
 m <- colMeans(as_draws_matrix(fp$draws(
   c("alpha_t", "b_mujer_t", "a_casa_t", "a_mes_t", "a_edad_t", "a_edu_t",
     "a_rec_t", "a_ccaa_t", "a_prov_t")
@@ -148,12 +166,14 @@ n_casa_t <- sum(grepl("^a_casa_t\\[", names(m)))
 g <- function(v, x, niveles) {
   m[paste0(v, "[", match(as.character(x), niveles), "]")]
 }
+mes_part <- function(x) ifelse(as.character(x) %in% lv_ii$mes, as.character(x), tail(lv_ii$mes, 1))
 # P(seguro | da partido) de la fila 'fila' en las provincias 'provs'
 p_seguro <- function(fila, provs) {
   h <- match(as.character(celdas$casa[fila]), lv_ii$casa)
   ef_casa <- if (h <= n_casa_t) m[[paste0("a_casa_t[", h, "]")]] else 0 # casa media
   eta <- m[["alpha_t"]] + (celdas$sexo[fila] == "M") * m[["b_mujer_t"]] + ef_casa +
-    g("a_mes_t", celdas$mes[fila], lv_ii$mes) +
+    # mes que no está en el ajuste de participación (variante): el último que sí
+    g("a_mes_t", mes_part(celdas$mes[fila]), lv_ii$mes) +
     g("a_edad_t", celdas$edad[fila], lv_ii$edad) +
     g("a_edu_t", celdas$edu[fila], lv_ii$edu) +
     g("a_rec_t", celdas$rec[fila], lv_ii$rec) +
@@ -196,7 +216,7 @@ cat(
 
 lv <- list(
   casa = lv_ii$casa,
-  mes = lv_ii$mes,
+  mes = meses,
   edad = levels(enc$edad),
   edu = levels(enc$edu),
   rec = rec_lv,
@@ -264,6 +284,6 @@ datos <- list(
 
 saveRDS(
   list(datos = datos, lv = lv, c_mezcla = c_mezcla, mezcla = mezcla),
-  file.path(dir_completo, "datos_voto_seg.rds")
+  file.path(dir_completo, paste0("datos_voto_seg", suf, ".rds"))
 )
-cat("Escrito", file.path(dir_completo, "datos_voto_seg.rds"), "\n")
+cat("Escrito", file.path(dir_completo, paste0("datos_voto_seg", suf, ".rds")), "\n")

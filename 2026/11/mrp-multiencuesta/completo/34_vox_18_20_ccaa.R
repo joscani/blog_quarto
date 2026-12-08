@@ -29,7 +29,7 @@ bruto <- encuestas |>
 # VARIANTE=semilla_mn_gp (16 nov 2026): lee tabla_post y posterior_celdas_80 de esa
 # variante y escribe con el sufijo _semilla_mn_gp (no toca lo publicado)
 variante <- Sys.getenv("VARIANTE", "")
-stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp"))
+stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp", "semilla_mn_lr"))
 suf <- if (variante == "") "" else paste0("_", variante)
 celdas <- readRDS(file.path(dir_completo, paste0("tabla_post", suf, ".rds"))) |>
   transmute(celda, N, ccaa, tramo = tramo(as.character(edad)))

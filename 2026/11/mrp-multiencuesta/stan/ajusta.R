@@ -30,7 +30,17 @@ cat(
 
 # 1. Datos: los de 06_stan_datos.R. Si 06_stan_datos.R está en otro modo
 # (p. ej. prueba), los datos no coinciden: hay que regenerarlos con el mismo modo.
-x <- readRDS(file.path(dir_datos, "datos_stan.rds"))
+# VARIANTE=semilla_mn (15 nov 2026): lee datos_stan_semilla_mn.rds y escribe
+# fit_separado_<modo>_<modelo>_semilla_mn.rds (no toca los ajustes actuales)
+variante <- Sys.getenv("VARIANTE", "")
+# VARIANTE=semilla_mn_lr (17 nov 2026, solo con SOLO_PART=1): mismos datos que
+# semilla_mn, modelo mrp_part_lr.stan (recuerdo latente de los 18-20) ->
+# fit_separado_<modo>_part_semilla_mn_lr.rds
+stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_lr"))
+con_lr <- variante == "semilla_mn_lr"
+stopifnot(!con_lr || Sys.getenv("SOLO_PART") == "1")
+suf_var <- if (variante == "") "" else paste0("_", variante)
+x <- readRDS(file.path(dir_datos, paste0("datos_stan", sub("_lr$", "", suf_var), ".rds")))
 stopifnot(x$modo == modo)
 datos <- x$datos
 voto_lv <- x$voto_lv
@@ -47,6 +57,36 @@ datos <- c(
     grainsize = max(1L, as.integer(ceiling(datos$N / (4 * hilos))))
   )
 )
+if (con_lr) {
+  source(file.path(dir_proy, "completo", "imputa_rec_18_20.R"))
+  post_mn <- readRDS(file.path(dir_proy, "completo", "datos", "entradas_escenarios_semilla_mn.rds"))$post
+  prov_lv <- as.character(x$lv$prov)
+  rec_lv <- as.character(x$lv$rec)
+  pi_pob <- pi_rec_21_24(post_mn, prov_lv, rec_lv) # el de la tabla (12 y 21)
+  # peso de cada recuerdo para un entrevistado de 18-20: el de los entrevistados de
+  # 21-24 que contestan la probabilidad de votar (theta_muestra), no el de la población
+  enc <- readRDS(file.path(dir_proy, "completo", "datos", "encuestas_completo.rds"))
+  rec_m <- enc$rec[enc$edad == "21-24" & !is.na(enc$rec) & !is.na(enc$prob_voto)]
+  theta <- theta_muestra(rec_m, post_mn, rec_lv)
+  cat("theta (entrevistados de 21-24 con probabilidad de votar / población):\n"); print(round(theta, 2))
+  datos$pi_rec <- pi_ajuste(pi_pob, theta)
+  datos$t_es18 <- as.integer(as.character(x$lv$edad)[datos$t_edad] == "18-20")
+  stopifnot(all(rec_lv[datos$t_rec[datos$t_es18 == 1]] == "NO_PODIA"))
+  # la tabla de la calibración, partida por recuerdo como en 12 y 21
+  pp <- imputa_rec_18_20(post_mn, con_edu = FALSE, como_21_24 = FALSE)
+  ix <- function(v, l) { i <- match(as.character(v), as.character(l)); stopifnot(!anyNA(i)); i }
+  stopifnot(abs(sum(pp$N) - sum(datos$P_N)) < 1e-6 * sum(pp$N))
+  datos$P <- nrow(pp)
+  datos$P_N <- pp$N
+  datos$P_mujer <- as.numeric(pp$sexo == "M")
+  datos$P_edad <- ix(pp$edad, x$lv$edad)
+  datos$P_edu <- ix(pp$edu, x$lv$edu)
+  datos$P_rec <- ix(pp$rec, x$lv$rec)
+  datos$P_ccaa <- ix(pp$ccaa, x$lv$ccaa)
+  datos$P_prov <- ix(pp$prov, x$lv$prov)
+  cat("recuerdo latente: filas de participación de 18-20:", sum(datos$t_es18),
+      "  celdas de la tabla:", datos$P, "\n")
+}
 cat(
   "filas de voto:",
   datos$N,
@@ -104,7 +144,7 @@ ajusta_o_carga <- function(f_stan, h, nombre) {
   ))
   f_fit <- file.path(
     dir_datos,
-    paste0("fit_separado_", modo, "_", nombre, ".rds")
+    paste0("fit_separado_", modo, "_", nombre, suf_var, ".rds")
   )
   if (file.exists(f_fit) && identical(readRDS(f_fit)$huella, huella)) {
     cat("modelo y datos sin cambios: cargo", f_fit, "\n")
@@ -119,6 +159,15 @@ ajusta_o_carga <- function(f_stan, h, nombre) {
   a
 }
 
+# SOLO_PART=1: solo la participación (15 nov 2026, semilla multinivel). La
+# cadena completo/ (10, 11, 12, 21) solo usa este ajuste; el de voto separado
+# es el del post (II) y tarda ~2 h.
+if (Sys.getenv("SOLO_PART") == "1") {
+  ap <- ajusta_o_carga(if (con_lr) "mrp_part_lr.stan" else "mrp_part.stan", 1L, "part")
+  print(as.data.frame(diagnostico(ap$fit, "participación", ap$min)), row.names = FALSE)
+  print(ap$fit$summary(variables = c("alpha_t", "b_mujer_t", "delta")), n = Inf)
+  quit(save = "no")
+}
 av <- ajusta_o_carga(f_voto, hilos, paste0("voto", sufijo))
 ap <- ajusta_o_carga("mrp_part.stan", 1L, "part") # la participación es barata: un hilo
 
@@ -341,6 +390,6 @@ print(
 
 saveRDS(
   res,
-  file.path(dir_datos, paste0("estim_separado_", modo, sufijo, ".rds"))
+  file.path(dir_datos, paste0("estim_separado_", modo, sufijo, suf_var, ".rds"))
 )
-cat("\nguardado", paste0("estim_separado_", modo, sufijo, ".rds"), "\n")
+cat("\nguardado", paste0("estim_separado_", modo, sufijo, suf_var, ".rds"), "\n")

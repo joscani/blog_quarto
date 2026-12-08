@@ -27,11 +27,25 @@ edad_lv <- c("18-20", "21-24", "25-34", "35-44", "45-54", "55-64", "65+")
 edu_lv <- c("baja", "media", "alta")
 
 # sensibilidad de la semilla (por defecto, sin excluir nada y alpha = 0,5)
-excluye <- "ninguno"
-alpha <- 0.5
+excluye <- Sys.getenv("EXCLUYE", "ninguno")
+alpha <- as.numeric(Sys.getenv("ALPHA", "0.5"))
 # de dónde sale la asociación entre variables en la semilla (sección 4):
-# "ccaa" (desde el 14 nov 2026) o "prov" (la semilla anterior).
-nivel_semilla <- "ccaa"
+# "ccaa" (desde el 14 nov 2026), "prov" (la semilla anterior) o
+# "ccaa_edad_rec" (experimento del 15 nov 2026: solo P(recuerdo | edad, CCAA)),
+# "mn_aditivo" o "mn_completo" (experimento del 15 nov 2026: P(recuerdo | celda)
+# de un modelo multinivel, ver semilla_multinivel.R; no usan alpha).
+#   NIVEL_SEMILLA=ccaa_edad_rec Rscript 2026/11/mrp-multiencuesta/02_poblacion_raking.R
+nivel_semilla <- Sys.getenv("NIVEL_SEMILLA", "ccaa")
+stopifnot(nivel_semilla %in% c("ccaa", "prov", "ccaa_edad_rec", "mn_aditivo", "mn_completo"))
+# Solo la configuración por defecto escribe los ficheros que usan los posts.
+# Las demás guardan la tabla como tabla_post_prov_semilla_<nivel>[...].rds y
+# no reescriben targets_prov.rds ni prov_ccaa.rds.
+por_defecto <- nivel_semilla == "ccaa" && excluye == "ninguno" && alpha == 0.5
+sufijo <- if (por_defecto) "" else {
+  paste0("_semilla_", nivel_semilla,
+         if (excluye != "ninguno") paste0("_sin_", gsub(" ", "", excluye)) else "",
+         if (alpha != 0.5 && !startsWith(nivel_semilla, "mn_")) paste0("_alpha", alpha) else "")
+}
 
 # ---------------------------------------------------------------------------
 # 1. Censo: tabla 66600, provincia a provincia
@@ -343,8 +357,15 @@ tg <- list(
   total_prov = como_factor(total_prov),
   fp_superior = fp_sup
 )
-saveRDS(tg, file.path(dir_datos, "targets_prov.rds"))
-cat("\nguardado targets_prov.rds\n")
+if (por_defecto) {
+  saveRDS(tg, file.path(dir_datos, "targets_prov.rds"))
+  cat("\nguardado targets_prov.rds\n")
+} else {
+  # los targets no dependen de la semilla: tienen que ser los guardados
+  tg_guardados <- readRDS(file.path(dir_datos, "targets_prov.rds"))
+  stopifnot(isTRUE(all.equal(tg, tg_guardados, tolerance = 1e-12)))
+  cat("\ntargets idénticos a targets_prov.rds (no se reescribe)\n")
+}
 
 # ---------------------------------------------------------------------------
 # 4. Semilla y raking
@@ -417,6 +438,51 @@ semilla <- alpha *
   length(semilla_encuesta) +
   (1 - alpha) * semilla_encuesta / sum(semilla_encuesta)
 
+# Experimento del 15 nov 2026: la semilla solo lleva P(recuerdo | edad, CCAA)
+#   semilla[prov, sexo, edad, edu, rec] = T1[prov, sexo, edad, edu] * P*(rec | edad, CCAA)
+# Sexo y estudios no se asocian con el recuerdo en la semilla.
+# La regularización va dentro de la condicional, no en la conjunta:
+#   P* = alpha * uniforme(recuerdos posibles) + (1 - alpha) * P_CIS(rec | edad, CCAA)
+# Mezclar la conjunta con una uniforme, como arriba, daría más peso a la
+# uniforme en las celdas con poca población (provincias pequeñas, celdas
+# raras de estudios). Eso crearía una asociación sexo/estudios x recuerdo
+# que no viene de ningún dato.
+if (nivel_semilla == "ccaa_edad_rec") {
+  ccaa_fila <- as.character(prov_ccaa$ccaa[match(dn$prov, prov_ccaa$prov)])
+  ccaa_lv <- sort(unique(ccaa_fila))
+  n_cer <- xtabs(~ ccaa + edad + rec,
+                 mutate(sem_dat, ccaa = factor(as.character(ccaa), ccaa_lv)))
+  stopifnot(identical(dimnames(n_cer)$edad, dn$edad), identical(dimnames(n_cer)$rec, dn$rec))
+  # recuerdos posibles en cada CCAA y edad (mismos ceros estructurales que abajo)
+  posible <- array(1, dim(n_cer), dimnames(n_cer))
+  posible[, "18-20", setdiff(dn$rec, "NO_PODIA")] <- 0
+  posible[, setdiff(dn$edad, "18-20"), "NO_PODIA"] <- 0
+  for (p in intersect(names(territorio), dn$rec)) {
+    posible[!ccaa_lv %in% territorio[[p]], , p] <- 0
+  }
+  n_cer <- n_cer * posible
+  unif <- posible / as.vector(apply(posible, 1:2, sum))
+  n_ce <- as.vector(apply(n_cer, 1:2, sum))
+  p_emp <- n_cer / ifelse(n_ce > 0, n_ce, 1)
+  p_emp[n_ce == 0] <- unif[n_ce == 0] # CCAA x edad sin entrevistas: uniforme
+  cat("CCAA x edad sin entrevistas (edad 21+):",
+      sum(apply(n_cer, 1:2, sum)[, -1] == 0), "\n")
+  p_star <- alpha * unif + (1 - alpha) * p_emp
+  stopifnot(all(abs(apply(p_star, 1:2, sum) - 1) < 1e-12))
+  # a provincia y producto con T1 (dims: prov, sexo, edad, edu, rec)
+  t1_sem <- xtabs(N ~ prov + sexo + edad + edu, tg$pob_prov)
+  p_prov <- p_star[ccaa_fila, , , drop = FALSE] # prov x edad x rec
+  p_exp <- aperm(array(p_prov, c(dims[1], dims[3], dims[5], dims[2], dims[4])),
+                 c(1, 4, 2, 5, 3))
+  semilla <- array(as.vector(t1_sem), dims, dn) * p_exp
+  semilla <- semilla / sum(semilla)
+  # comprobación: P(rec | celda) de la semilla es la de su CCAA y edad
+  i_ch <- match("28", dn$prov)
+  stopifnot(isTRUE(all.equal(
+    as.vector(semilla[i_ch, "M", "35-44", "alta", ] / sum(semilla[i_ch, "M", "35-44", "alta", ])),
+    as.vector(p_star[ccaa_fila[i_ch], "35-44", ]))))
+}
+
 # Ceros estructurales: 18-20 años <-> no podía votar
 i18 <- which(dn$edad == "18-20")
 inp <- which(dn$rec == "NO_PODIA")
@@ -449,6 +515,22 @@ t2_cero <- apply(semilla, c(1, 5), sum) == 0 & t2 > 0
 if (any(t2_cero)) {
   cat("\n== votos donde el partido no se presentaba (se pasan a OTROS) ==\n")
   print(which(t2_cero, arr.ind = TRUE))
+}
+
+# Experimento del 15 nov 2026: P(rec | CCAA, sexo, edad, estudios) de un
+# modelo multinivel (semilla_multinivel.R). Semilla = T1 x P; sin alpha.
+if (startsWith(nivel_semilla, "mn_")) {
+  source("2026/11/mrp-multiencuesta/semilla_multinivel.R")
+  ccaa_fila <- as.character(prov_ccaa$ccaa[match(dn$prov, prov_ccaa$prov)])
+  p_mn <- p_rec_multinivel(sem_dat, sort(unique(ccaa_fila)), dn$sexo, dn$edad, dn$edu, dn$rec,
+                           territorio, modelo = sub("^mn_", "", nivel_semilla), detalle = TRUE)
+  cat("sd del modelo multinivel:\n"); print(round(attr(p_mn, "sd"), 3))
+  t1_sem <- xtabs(N ~ prov + sexo + edad + edu, tg$pob_prov)
+  semilla <- array(as.vector(t1_sem), dims, dn) * array(p_mn[ccaa_fila, , , , ], dims, dn)
+  for (p in intersect(names(territorio), dn$rec)) {
+    stopifnot(all(semilla[!ccaa_fila %in% territorio[[p]], , , , p] == 0))
+  }
+  semilla <- semilla / sum(semilla)
 }
 
 # ---------------------------------------------------------------------------
@@ -532,6 +614,10 @@ celdas <- as.data.frame.table(tabla, responseName = "N") |> filter(N > 1e-6)
 cat("\nceldas con población:", nrow(celdas), "de", length(tabla), "\n")
 cat("total de la tabla:", format(round(sum(tabla)), big.mark = " "), "\n")
 
-saveRDS(tabla, file.path(dir_datos, "tabla_post_prov.rds"))
-saveRDS(prov_ccaa, file.path(dir_datos, "prov_ccaa.rds"))
-cat("guardadas tabla_post_prov.rds y prov_ccaa.rds\n")
+f_tabla <- file.path(dir_datos, paste0("tabla_post_prov", sufijo, ".rds"))
+saveRDS(tabla, f_tabla)
+cat("guardada", f_tabla, "\n")
+if (por_defecto) {
+  saveRDS(prov_ccaa, file.path(dir_datos, "prov_ccaa.rds"))
+  cat("guardada prov_ccaa.rds\n")
+}

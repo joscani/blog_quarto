@@ -13,7 +13,13 @@ source("2026/11/mrp-multiencuesta/00_partidos.R") # partidos_lv, rec_lv, territo
 
 
 enc <- readRDS(file.path(dir_datos, "encuestas.rds"))
-tabla <- readRDS(file.path(dir_datos, "tabla_post_prov.rds"))
+# VARIANTE=semilla_mn (15 nov 2026): pesos de provincia de la tabla con semilla
+# multinivel; escribe celdas_brms_semilla_mn.rds y celdas_part_semilla_mn.rds
+variante <- Sys.getenv("VARIANTE", "")
+stopifnot(variante %in% c("", "semilla_mn"))
+suf_var <- if (variante == "") "" else paste0("_", variante)
+tabla <- readRDS(file.path(dir_datos, if (variante == "semilla_mn")
+  "tabla_post_prov_semilla_mn_completo.rds" else "tabla_post_prov.rds"))
 prov_ccaa <- readRDS(file.path(dir_datos, "prov_ccaa.rds"))
 
 # Aliança Catalana solo la pregunta el CIS: en las otras casas está en "Otro".
@@ -171,7 +177,7 @@ celdas$casa <- factor(
 )
 celdas$mes <- factor(celdas$mes)
 
-saveRDS(celdas, file.path(dir_datos, "celdas_brms.rds"))
+saveRDS(celdas, file.path(dir_datos, paste0("celdas_brms", suf_var, ".rds")))
 
 # Celdas de participación: todas las entrevistas con probabilidad de votar,
 # también las que no dan voto válido. k = cuántas dicen "10, seguro que voto".
@@ -199,4 +205,4 @@ print(
       filas = n()
     )
 )
-saveRDS(celdas_part, file.path(dir_datos, "celdas_part.rds"))
+saveRDS(celdas_part, file.path(dir_datos, paste0("celdas_part", suf_var, ".rds")))

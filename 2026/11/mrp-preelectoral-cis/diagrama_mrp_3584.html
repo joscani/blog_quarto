@@ -1,0 +1,177 @@
+<title>MRP del preelectoral 3584</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: una columna de lectura; el flujo va de arriba abajo en bandas (datos → modelos → cuenta → resultado) */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #18202b; --muted: #5a6473; --line: #d5dae2;
+  --dato: #2f6fb3; --dato-bg: #e8f0fa;
+  --modelo: #a3620a; --modelo-bg: #fbf1e1;
+  --salida: #2e7d4f; --salida-bg: #e6f4ec;
+  --variante: #7a4bb0; --variante-bg: #f2ecfa;
+  --f-disp: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161c; --surface: #1a2029; --fg: #e6eaf0; --muted: #9aa4b2; --line: #2e3642;
+  --dato: #7fb0e8; --dato-bg: #1a2a3d; --modelo: #e2a85a; --modelo-bg: #33281a;
+  --salida: #6cc690; --salida-bg: #18301f; --variante: #b99be6; --variante-bg: #2a2138; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161c; --surface: #1a2029; --fg: #e6eaf0; --muted: #9aa4b2; --line: #2e3642;
+  --dato: #7fb0e8; --dato-bg: #1a2a3d; --modelo: #e2a85a; --modelo-bg: #33281a;
+  --salida: #6cc690; --salida-bg: #18301f; --variante: #b99be6; --variante-bg: #2a2138; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 880px; margin: 0 auto; padding-block: 32px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--f-disp); text-wrap: balance; margin: 0; }
+h1 { font-size: 1.9rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.3rem; margin-bottom: 10px; }
+h3 { font-size: 1rem; }
+p { margin: 0; max-width: 68ch; }
+.lead { color: var(--muted); margin-top: 8px; }
+section { margin-top: 40px; display: grid; gap: 12px; }
+.mono { font-family: var(--f-mono); font-size: 0.86em; }
+
+/* Diagrama */
+.flujo { display: grid; gap: 6px; margin-top: 24px; }
+.banda-et { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; margin-top: 6px; }
+.fila { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.caja { border: 1.5px solid var(--c); background: var(--cbg); border-radius: 8px; padding: 12px 14px; min-width: 0; display: grid; gap: 4px; }
+.caja h3 { color: var(--c); }
+.caja p { font-size: 0.88rem; }
+.caja .f { font-size: 1rem; color: var(--fg); margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); overflow-x: auto; }
+mjx-container { color: var(--fg); }
+mjx-container[display="true"] { margin: 0 !important; }
+.dato { --c: var(--dato); --cbg: var(--dato-bg); }
+.modelo { --c: var(--modelo); --cbg: var(--modelo-bg); }
+.salida { --c: var(--salida); --cbg: var(--salida-bg); }
+.variante { --c: var(--variante); --cbg: var(--variante-bg); border-style: dashed; }
+.flecha { display: flex; flex-direction: column; align-items: center; color: var(--muted); padding-block: 2px; }
+.flecha::before { content: ""; width: 2px; height: 16px; background: var(--line); }
+.flecha::after { content: ""; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--line); }
+.flecha span { font-size: 0.78rem; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; }
+.flecha span:empty { display: none; }
+.cuenta { padding: 16px 12px; overflow-x: auto; font-size: 1.05rem; }
+.cuenta p { font-size: 0.82rem; color: var(--muted); text-align: center; max-width: none; margin-top: 6px; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--muted); }
+.leyenda span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); vertical-align: -1px; }
+
+/* Tablas y ejemplo */
+.tabla-wrap { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; min-width: 420px; }
+th, td { text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; }
+td.n { text-align: right; }
+.si { color: var(--salida); font-weight: 600; }
+.no { color: var(--modelo); font-weight: 600; }
+.nota { font-size: 0.82rem; color: var(--muted); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 0.9rem; }
+dt { font-family: var(--f-mono); font-size: 0.85rem; }
+dd { margin: 0; min-width: 0; }
+@media (max-width: 520px) { dl { grid-template-columns: 1fr; } dd { margin-bottom: 6px; } }
+</style>
+
+<div class="wrap">
+  <h1>MRP del preelectoral 3584</h1>
+  <p class="lead">Cómo vamos de los 45.074 microdatos del CIS a voto y escaños por provincia. La ideología entra, pero no para corregir el sesgo de la muestra.</p>
+
+  <div class="flujo" aria-label="Diagrama del proceso">
+    <div class="leyenda"><span style="--c: var(--dato)">datos</span><span style="--c: var(--modelo)">modelo</span><span style="--c: var(--salida)">resultado</span><span style="--c: var(--variante)">variante</span></div>
+
+    <div class="banda-et">1 · Población</div>
+    <div class="fila">
+      <div class="caja dato"><h3>Censo 2024 y 23-J</h3><p>Márgenes fijos: provincia × sexo × edad × estudios, y provincia × recuerdo del 23-J (resultado real).</p></div>
+      <div class="caja dato"><h3>Preelectoral 3584</h3><p>Semilla: cómo se combinan recuerdo, edad, sexo y estudios dentro de cada CCAA (43.463 entrevistas).</p></div>
+    </div>
+    <div class="flecha"><span>raking (IPF)</span></div>
+    <div class="fila">
+      <div class="caja salida"><h3>Tabla de postestratificación</h3><p>\(N_q\): electores de cada celda \(q\) = provincia × sexo × edad × estudios × recuerdo 23-J.</p><p class="f">\(52 \times 2 \times 7 \times 3 \times 14\) celdas</p></div>
+    </div>
+
+    <div class="flecha"><span></span></div>
+    <div class="banda-et">2 · Tres modelos multinivel con los microdatos</div>
+    <div class="fila">
+      <div class="caja modelo"><h3>① Ideología</h3><p>P(tramo | celda). Tramos: izquierda 1–4, centro 5–6, derecha 7–10. NumPyro, con las 42.754 entrevistas que se ubican en la escala.</p><p class="f">\(N_{q,t} = N_q \, P(t \mid q)\)</p></div>
+      <div class="caja modelo"><h3>② Participación</h3><p>\(\pi\) = P(seguro de votar | celda, tramo). Calibrada a la participación del escenario (base 70,4 %). Ajustado con lme4.</p><p class="f">\(\pi(q,t) \;\to\; \pi_{\text{cal}}(q,t)\)</p></div>
+      <div class="caja modelo"><h3>③ Voto</h3><p>NumPyro. Voto + simpatía por candidatura del 29-N, aparte seguros y dudosos. Lleva el predictor de grupo: % del partido en la provincia el 23-J.</p><p class="f">\(p_{\text{seg}}(k \mid q,t), \; p_{\text{dud}}(k \mid q,t)\)</p></div>
+    </div>
+    <div class="fila">
+      <div class="caja variante"><h3>③′ Variante: recuerdo por bloques</h3><p>El mismo modelo de voto, pero dentro de PSOE+SUMAR y de PP+VOX el recuerdo declarado puede ser falso. La tabla no cambia.</p></div>
+    </div>
+
+    <div class="flecha"><span></span></div>
+    <div class="banda-et">3 · Postestratificación</div>
+    <div class="caja salida cuenta">\[ \text{votos}_k(q,t) = \underbrace{N_{q,t}\,\pi_{\text{cal}}}_{\text{votantes}} \cdot \underbrace{\big[\pi\, p_{\text{seg}}(k) + (1-\pi)\, p_{\text{dud}}(k)\big]}_{\text{voto de la celda}} \]<p>Para cada partido \(k\), celda \(q\) y tramo \(t\); se repite con cada draw del modelo de voto. Ideología y participación entran con un valor fijo, sin su incertidumbre.</p></div>
+    <div class="flecha"><span>suma por provincia · D'Hondt (umbral 3 %)</span></div>
+    <div class="fila">
+      <div class="caja salida"><h3>Voto y escaños por provincia</h3><p>Con horquillas. Se compara con la estimación publicada del CIS y, tras el 29-N, con el resultado.</p></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>Qué hace la ideología y qué no hace</h2>
+    <p>El recuerdo del 23-J corrige el sesgo de selección: la muestra declara PSOE 35,1 % y PP 19,8 % de recuerdo, y la tabla lo ancla al resultado real. La ideología no hace eso, porque P(tramo | celda) sale de la misma muestra.</p>
+    <div class="tabla-wrap">
+      <table>
+        <thead><tr><th>Efecto</th><th>¿Lo hace la ideología?</th></tr></thead>
+        <tbody>
+          <tr><td>Corregir el sesgo de selección</td><td class="no">No. Eso lo hace el recuerdo.</td></tr>
+          <tr><td>Corregir el recuerdo falso</td><td class="no">No. Para eso es la variante ③′.</td></tr>
+          <tr><td>Repartir a los indecisos</td><td class="si">Sí. Votan como los decididos de su celda y su tramo.</td></tr>
+          <tr><td>Cambiar quién vota</td><td class="si">Sí. \(\pi\) depende del tramo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Ejemplo: una celda de 100 personas</h2>
+    <p>Hay 60 decididos (40 de izquierda, 20 de derecha) y 40 indecisos (10 de izquierda, 30 de derecha). En la izquierda el 90 % vota PSOE; en la derecha, el 90 % vota PP.</p>
+    <div class="tabla-wrap">
+      <table>
+        <thead><tr><th>Cálculo</th><th>Indecisos votan como…</th><th class="n">PSOE (%)</th></tr></thead>
+        <tbody>
+          <tr><td>Sin ideología</td><td>los decididos de la celda</td><td class="n">63</td></tr>
+          <tr><td>Con ideología</td><td>los decididos de su tramo</td><td class="n">50</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="nota">Método. Sin ideología: \(\dfrac{0{,}9 \cdot 40 + 0{,}1 \cdot 20}{60} = \dfrac{38}{60}\). Con ideología: \(\dfrac{0{,}9 \cdot 50 + 0{,}1 \cdot 50}{100} = \dfrac{50}{100}\).</p>
+  </section>
+
+  <section>
+    <h2>La variante por bloques</h2>
+    <p>Dentro de cada bloque, la muestra recuerda más PSOE y más VOX que el 23-J real. Si parte de ese recuerdo es falso, el efecto del recuerdo en el modelo está contaminado.</p>
+    <div class="tabla-wrap">
+      <table>
+        <thead><tr><th>Cuota dentro del bloque</th><th class="n">3584 (%)</th><th class="n">23-J real (%)</th></tr></thead>
+        <tbody>
+          <tr><td>PSOE / (PSOE + SUMAR)</td><td class="n">77,3</td><td class="n">72,0</td></tr>
+          <tr><td>VOX / (PP + VOX)</td><td class="n">30,6</td><td class="n">27,3</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="nota">Método. 3584: recuerdo ponderado con PESO, n = 43.728 con recuerdo conocido. 23-J: votos por provincia de los targets del raking.</p>
+    <p>El modelo ③′ supone que un votante de SUMAR que hoy vota PSOE dice "PSOE" con probabilidad \(m_{\text{izq}}\), y uno del PP que hoy vota VOX dice "VOX" con \(m_{\text{der}}\). La mezcla verdadera dentro del bloque es la de la tabla. Se compara con el modelo base: si cambia poco, el resultado es robusto al recuerdo falso.</p>
+  </section>
+
+  <section>
+    <h2>Anexo: términos</h2>
+    <dl>
+      <dt>celda q</dt><dd>Provincia × sexo × edad (7 tramos) × estudios (3) × recuerdo del 23-J (14 categorías, incluidas abstención y "no podía votar").</dd>
+      <dt>tramo t</dt><dd>Autoubicación ideológica: izquierda 1–4, centro 5–6, derecha 7–10.</dd>
+      <dt>seguro / dudoso</dt><dd>Seguro: probabilidad de votar 10 sobre 10. Dudoso: de 0 a 9.</dd>
+      <dt>\(\pi\)</dt><dd>Probabilidad de ser seguro. Se usa para mezclar seguros y dudosos y, calibrada, como participación.</dd>
+      <dt>predictor de grupo</dt><dd>\(\log s_{k,\text{prov}} - \log s_{k,\text{España}}\), con \(s\) el % del partido \(k\) el 23-J. Un coeficiente para 18-20 años y otro para 21+.</dd>
+      <dt>raking (IPF)</dt><dd>Ajusta la semilla hasta que cuadran los márgenes del censo y del 23-J.</dd>
+    </dl>
+  </section>
+</div>
+
+<script>
+window.MathJax = { tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] }, svg: { fontCache: "global" } };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>

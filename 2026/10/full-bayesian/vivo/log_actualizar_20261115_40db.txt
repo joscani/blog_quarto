@@ -1,0 +1,987 @@
+[19:23:39] 1. pipeline de datos y ajustes
+[19:23:40] 1. bajar encuestas nuevas y reconstruir los CSV
+
+Attaching package: ‘dplyr’
+
+The following objects are masked from ‘package:stats’:
+
+    filter, lag
+
+The following objects are masked from ‘package:base’:
+
+    intersect, setdiff, setequal, union
+
+
+Attaching package: ‘rvest’
+
+The following object is masked from ‘package:readr’:
+
+    guess_encoding
+
+
+Attaching package: ‘purrr’
+
+The following object is masked from ‘package:jsonlite’:
+
+    flatten
+
+Modo incremental: 7 enlaces de electomanía nuevos, 166 ya congelados
+
+ATENCIÓN: 175 encuestas de prensa con regionales incompletos.
+Si consigues los datos a mano, edita las columnas junts..upn en prensa_partidos_llm.csv y vuelve a ejecutar.
+
+Escrito encuestas_con_partidos_regionales.csv - 529 filas | 164 con Otros de fuente
+objetivo176 actualizado: 288 encuestas → /Users/jlcanadas/proyectos/blog_quarto/descargas/objetivo176/encuestas.json
+AVISO: casa ambigua para 40dB 2026-11-13 - no relleno
+AVISO: casa ambigua para Sigma Dos 2026-11-12 - no relleno
+AVISO: casa ambigua para 40dB 2026-11-12 - no relleno
+AVISO: casa ambigua para Sigma Dos 2026-11-11 - no relleno
+overrides aplicados: 6 de 6 celdas
+objetivo176: 0 encuestas tocadas ( 0 celdas regionales, 0 SALF imputada a SALF_manual)
+DISCREPANCIAS con valores congelados (no sobrescritos; las de sobrescribe_objetivo176.csv se corrigen abajo):
+  - InvyMark 7–11 sep 26 · SALF: nuestro 1.9 vs objetivo176 1.8
+ref_provincial ya existe, no la recalculo (force = TRUE para rehacerla)
+Escrito /Users/jlcanadas/proyectos/blog_quarto/2026/10/encuestas_meta_grande.csv : 76 encuestas x 6 categorías = 456 filas
+Escrito /Users/jlcanadas/proyectos/blog_quarto/2026/10/encuestas_meta_grande_sep.csv : 76 encuestas x 7 categorías = 532 filas
+Escrito /Users/jlcanadas/proyectos/blog_quarto/2026/10/encuestas_meta_agregadas.csv : 14 encuestas agregadas de Sigma Dos, Winston, Ateneo del Dato, Data10 
+Escrito /Users/jlcanadas/proyectos/blog_quarto/2026/10/encuestas_meta_bloque.csv : 106 encuestas x 8 subceldas = 848 filas
+[19:23:49] Cambios en:
+[19:23:49] 2. modelo conjunto (12) y derivados (16, 17)
+[19:23:49] ·12_ajustar_conjunto.Rprincipal
+Loading required package: Rcpp
+Loading 'brms' package (version 2.23.0). Useful instructions
+can be found by typing help('brms'). A more detailed introduction
+to the package is available through vignette('brms_overview').
+
+Attaching package: ‘brms’
+
+The following objects are masked from ‘package:tidybayes’:
+
+    dstudent_t, pstudent_t, qstudent_t, rstudent_t
+
+The following object is masked from ‘package:stats’:
+
+    ar
+
+
+Attaching package: ‘gtools’
+
+The following objects are masked from ‘package:brms’:
+
+    ddirichlet, rdirichlet
+
+Loading required package: Matrix
+
+Attaching package: ‘Matrix’
+
+The following objects are masked from ‘package:tidyr’:
+
+    expand, pack, unpack
+
+
+Attaching package: ‘lme4’
+
+The following object is masked from ‘package:brms’:
+
+    ngrps
+
+Fuera (sin n publicado): 1 encuestas — InvyMark 
+Fuera (casas_fuera: CIS, ElectoPanel ): 25 encuestas
+Fuera (tracking, solapada con una entrega posterior): 8 entregas — SocioMétrica 24–26 sep 26; SocioMétrica 1–3 oct 26; SocioMétrica 10–11 oct 26; SocioMétrica 1 sep–25 oct 26; SocioMétrica 1 sep–1 nov 26; SW Demoscopia 26 oct–4 nov 26; SW Demoscopia 26 oct–5 nov 26; 40dB 10–12 nov 26 
+Fuera (tracking, solapada con una entrega posterior): 34 entregas — ElectoPanel 12–13 jun 25; ElectoPanel 13–20 jun 25; ElectoPanel 20–27 jun 25; ElectoPanel 5–11 jul 25; ElectoPanel 11–18 jul 25; ElectoPanel 11–25 jul 25; ElectoPanel 18 jul–1 ago 25; ElectoPanel 28 jul–9 ago 25; ElectoPanel 1–17 ago 25; ElectoPanel 1–22 ago 25; ElectoPanel 22–29 ago 25; ElectoPanel 6–12 sep 25; ElectoPanel 6–12 dic 25; ElectoPanel 27 dic–3 ene 26; ElectoPanel 1–10 ene 26; ElectoPanel 10–16 ene 26; ElectoPanel 31 ene–6 feb 26; ElectoPanel 1–12 feb 26; ElectoPanel 28 feb–4 mar 26; ElectoPanel 28 feb–6 mar 26; ElectoPanel 16–20 mar 26; ElectoPanel 12–17 abr 26; ElectoPanel 12–24 abr 26; ElectoPanel 20 abr–1 may 26; ElectoPanel 1–8 may 26; ElectoPanel 15 jul–28 ago 26; ElectoPanel 15 ago–3 sep 26; ElectoPanel 1–10 sep 26; ElectoPanel 1–18 sep 26; SocioMétrica 24–26 sep 26; SocioMétrica 1–3 oct 26; SocioMétrica 10–11 oct 26; SocioMétrica 1 sep–25 oct 26; SocioMétrica 1 sep–1 nov 26 
+Running MCMC with 4 parallel chains...
+
+Chain 1 Iteration:    1 / 1500 [  0%]  (Warmup) 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 2 Iteration:    1 / 1500 [  0%]  (Warmup) 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[3] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 3 Iteration:    1 / 1500 [  0%]  (Warmup) 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 4 Iteration:    1 / 1500 [  0%]  (Warmup) 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[3] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 2 Iteration:  250 / 1500 [ 16%]  (Warmup) 
+Chain 1 Iteration:  250 / 1500 [ 16%]  (Warmup) 
+Chain 3 Iteration:  250 / 1500 [ 16%]  (Warmup) 
+Chain 4 Iteration:  250 / 1500 [ 16%]  (Warmup) 
+Chain 2 Iteration:  500 / 1500 [ 33%]  (Warmup) 
+Chain 1 Iteration:  500 / 1500 [ 33%]  (Warmup) 
+Chain 2 Iteration:  750 / 1500 [ 50%]  (Warmup) 
+Chain 3 Iteration:  500 / 1500 [ 33%]  (Warmup) 
+Chain 4 Iteration:  500 / 1500 [ 33%]  (Warmup) 
+Chain 1 Iteration:  750 / 1500 [ 50%]  (Warmup) 
+Chain 3 Iteration:  750 / 1500 [ 50%]  (Warmup) 
+Chain 2 Iteration: 1000 / 1500 [ 66%]  (Warmup) 
+Chain 2 Iteration: 1001 / 1500 [ 66%]  (Sampling) 
+Chain 4 Iteration:  750 / 1500 [ 50%]  (Warmup) 
+Chain 1 Iteration: 1000 / 1500 [ 66%]  (Warmup) 
+Chain 1 Iteration: 1001 / 1500 [ 66%]  (Sampling) 
+Chain 3 Iteration: 1000 / 1500 [ 66%]  (Warmup) 
+Chain 3 Iteration: 1001 / 1500 [ 66%]  (Sampling) 
+Chain 4 Iteration: 1000 / 1500 [ 66%]  (Warmup) 
+Chain 4 Iteration: 1001 / 1500 [ 66%]  (Sampling) 
+Chain 2 Iteration: 1250 / 1500 [ 83%]  (Sampling) 
+Chain 1 Iteration: 1250 / 1500 [ 83%]  (Sampling) 
+Chain 3 Iteration: 1250 / 1500 [ 83%]  (Sampling) 
+Chain 4 Iteration: 1250 / 1500 [ 83%]  (Sampling) 
+Chain 2 Iteration: 1500 / 1500 [100%]  (Sampling) 
+Chain 2 finished in 18.1 seconds.
+Chain 1 Iteration: 1500 / 1500 [100%]  (Sampling) 
+Chain 1 finished in 20.1 seconds.
+Chain 3 Iteration: 1500 / 1500 [100%]  (Sampling) 
+Chain 3 finished in 20.3 seconds.
+Chain 4 Iteration: 1500 / 1500 [100%]  (Sampling) 
+Chain 4 finished in 20.7 seconds.
+
+All 4 chains finished successfully.
+Mean chain execution time: 19.8 seconds.
+Total execution time: 20.8 seconds.
+
+
+Prior predictive, voto el día E (%, q05-q50-q95):
+          
+variable    5%  50%  95%
+  PP       9.0 27.5 58.4
+  PSOE     8.4 26.4 55.9
+  VOX      2.5 10.3 29.9
+  SUMAR    1.4  5.9 18.2
+  PODEMOS  0.8  4.3 13.4
+  SALF     0.9  3.7 11.8
+  Junts    0.3  1.3  4.5
+  ERC      0.3  1.5  5.5
+  PNV      0.2  0.9  3.1
+  EH_Bildu 0.2  1.1  3.8
+  BNG      0.1  0.5  1.6
+  CC       0.1  0.4  1.3
+  UPN      0.0  0.2  0.6
+  RESTO    0.4  1.9  6.6
+Running MCMC with 4 parallel chains...
+
+Chain 1 Iteration:    1 / 2500 [  0%]  (Warmup) 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: multi_normal_lpdf: Covariance matrix is not symmetric. Covariance matrix[1,3] = -3.0841e+15, but Covariance matrix[3,1] = -3.0841e+15 (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 302, column 6 to column 87)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Iteration:    1 / 2500 [  0%]  (Warmup) 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[3] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[4] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 2 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 2 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 2 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 2 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 2 
+Chain 3 Rejecting initial value:
+Chain 3   Error evaluating the log probability at the initial value.
+Chain 3 Exception: dirichlet_multinomial_lpmf: Prior size parameter[5] is 0, but must be positive finite! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 277, column 6 to column 63)
+Chain 3 Exception: dirichlet_multinomial_lpmf: Prior size parameter[5] is 0, but must be positive finite! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 277, column 6 to column 63)
+Chain 3 Iteration:    1 / 2500 [  0%]  (Warmup) 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[3] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: multi_normal_lpdf: Covariance matrix is not symmetric. Covariance matrix[1,2] = -3.0027e+10, but Covariance matrix[2,1] = -3.0027e+10 (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 302, column 6 to column 87)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 3 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 3 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 3 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 3 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 3 
+Chain 4 Rejecting initial value:
+Chain 4   Error evaluating the log probability at the initial value.
+Chain 4 Exception: dirichlet_multinomial_lpmf: Prior size parameter[4] is 0, but must be positive finite! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 277, column 6 to column 63)
+Chain 4 Exception: dirichlet_multinomial_lpmf: Prior size parameter[4] is 0, but must be positive finite! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 277, column 6 to column 63)
+Chain 4 Rejecting initial value:
+Chain 4   Error evaluating the log probability at the initial value.
+Chain 4 Exception: dirichlet_multinomial_lpmf: Prior size parameter[4] is 0, but must be positive finite! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 277, column 6 to column 63)
+Chain 4 Exception: dirichlet_multinomial_lpmf: Prior size parameter[4] is 0, but must be positive finite! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 277, column 6 to column 63)
+Chain 4 Iteration:    1 / 2500 [  0%]  (Warmup) 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[3] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[3] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[4] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: multi_normal_lpdf: Covariance matrix is not symmetric. Covariance matrix[1,2] = nan, but Covariance matrix[2,1] = nan (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 302, column 6 to column 87)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 4 Informational Message: The current Metropolis proposal is about to be rejected because of the following issue:
+Chain 4 Exception: lkj_corr_cholesky_lpdf: Random variable[4] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 4 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 4 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 4 
+Chain 1 Exception: lkj_corr_cholesky_lpdf: Random variable[2] is 0, but must be positive! (in '/tmp/pa-501/7a530887-ad06-454d-b4f1-0869268b49cc/Rtmp7lR8Xn/model-11b2d50a7524d.stan', line 248, column 2 to column 39)
+Chain 1 If this warning occurs sporadically, such as for highly constrained variable types like covariance matrices, then the sampler is fine,
+Chain 1 but if this warning occurs often then your model may be either severely ill-conditioned or misspecified.
+Chain 1 
+Chain 1 Iteration:  250 / 2500 [ 10%]  (Warmup) 
+Chain 2 Iteration:  250 / 2500 [ 10%]  (Warmup) 
+Chain 3 Iteration:  250 / 2500 [ 10%]  (Warmup) 
+Chain 4 Iteration:  250 / 2500 [ 10%]  (Warmup) 
+Chain 1 Iteration:  500 / 2500 [ 20%]  (Warmup) 
+Chain 3 Iteration:  500 / 2500 [ 20%]  (Warmup) 
+Chain 2 Iteration:  500 / 2500 [ 20%]  (Warmup) 
+Chain 4 Iteration:  500 / 2500 [ 20%]  (Warmup) 
+Chain 3 Iteration:  750 / 2500 [ 30%]  (Warmup) 
+Chain 1 Iteration:  750 / 2500 [ 30%]  (Warmup) 
+Chain 4 Iteration:  750 / 2500 [ 30%]  (Warmup) 
+Chain 2 Iteration:  750 / 2500 [ 30%]  (Warmup) 
+Chain 3 Iteration: 1000 / 2500 [ 40%]  (Warmup) 
+Chain 3 Iteration: 1001 / 2500 [ 40%]  (Sampling) 
+Chain 2 Iteration: 1000 / 2500 [ 40%]  (Warmup) 
+Chain 2 Iteration: 1001 / 2500 [ 40%]  (Sampling) 
+Chain 1 Iteration: 1000 / 2500 [ 40%]  (Warmup) 
+Chain 1 Iteration: 1001 / 2500 [ 40%]  (Sampling) 
+Chain 4 Iteration: 1000 / 2500 [ 40%]  (Warmup) 
+Chain 4 Iteration: 1001 / 2500 [ 40%]  (Sampling) 
+Chain 3 Iteration: 1250 / 2500 [ 50%]  (Sampling) 
+Chain 2 Iteration: 1250 / 2500 [ 50%]  (Sampling) 
+Chain 1 Iteration: 1250 / 2500 [ 50%]  (Sampling) 
+Chain 4 Iteration: 1250 / 2500 [ 50%]  (Sampling) 
+Chain 3 Iteration: 1500 / 2500 [ 60%]  (Sampling) 
+Chain 2 Iteration: 1500 / 2500 [ 60%]  (Sampling) 
+Chain 1 Iteration: 1500 / 2500 [ 60%]  (Sampling) 
+Chain 4 Iteration: 1500 / 2500 [ 60%]  (Sampling) 
+Chain 3 Iteration: 1750 / 2500 [ 70%]  (Sampling) 
+Chain 2 Iteration: 1750 / 2500 [ 70%]  (Sampling) 
+Chain 1 Iteration: 1750 / 2500 [ 70%]  (Sampling) 
+Chain 4 Iteration: 1750 / 2500 [ 70%]  (Sampling) 
+Chain 2 Iteration: 2000 / 2500 [ 80%]  (Sampling) 
+Chain 3 Iteration: 2000 / 2500 [ 80%]  (Sampling) 
+Chain 1 Iteration: 2000 / 2500 [ 80%]  (Sampling) 
+Chain 4 Iteration: 2000 / 2500 [ 80%]  (Sampling) 
+Chain 2 Iteration: 2250 / 2500 [ 90%]  (Sampling) 
+Chain 3 Iteration: 2250 / 2500 [ 90%]  (Sampling) 
+Chain 1 Iteration: 2250 / 2500 [ 90%]  (Sampling) 
+Chain 4 Iteration: 2250 / 2500 [ 90%]  (Sampling) 
+Chain 2 Iteration: 2500 / 2500 [100%]  (Sampling) 
+Chain 2 finished in 1229.8 seconds.
+Chain 1 Iteration: 2500 / 2500 [100%]  (Sampling) 
+Chain 1 finished in 1231.7 seconds.
+Chain 3 Iteration: 2500 / 2500 [100%]  (Sampling) 
+Chain 3 finished in 1232.5 seconds.
+Chain 4 Iteration: 2500 / 2500 [100%]  (Sampling) 
+Chain 4 finished in 1238.1 seconds.
+
+All 4 chains finished successfully.
+Mean chain execution time: 1233.0 seconds.
+Total execution time: 1238.2 seconds.
+
+
+Tiempo de ajuste: 20.7 min
+
+Diagnósticos:
+# A tibble: 1 × 5
+  divergencias max_treedepth rhat_max ess_bulk_min ess_tail_min
+         <dbl>         <int>    <dbl>        <dbl>        <dbl>
+1            0             0     1.01         709.        1791.
+
+Parámetros clave (logit):
+# A tibble: 95 × 5
+   parametro  partido             mediana    q05    q95
+   <chr>      <chr>                 <dbl>  <dbl>  <dbl>
+ 1 sigma_rw   "PP"                  0.01   0.002  0.024
+ 2 sigma_rw   "PSOE"                0.011  0.003  0.025
+ 3 sigma_rw   "VOX"                 0.028  0.012  0.06 
+ 4 sigma_rw   "SUMAR"               0.03   0.013  0.06 
+ 5 sigma_rw   "Podemos+SALF"        0.052  0.02   0.106
+ 6 sigma_rw   "regionales"          0.022  0.007  0.061
+ 7 sigma_rw   "RESTO"               0.03   0.014  0.058
+ 8 sigma_rw_c "20d PP"              0.008  0.001  0.028
+ 9 sigma_rw_c "26j PP"              0.008  0.001  0.027
+10 sigma_rw_c "28a PP"              0.009  0.001  0.033
+11 sigma_rw_c "10n PP"              0.013  0.002  0.035
+12 sigma_rw_c "23j PP"              0.008  0.001  0.021
+13 sigma_rw_c "2026 PP"             0.01   0.002  0.021
+14 sigma_rw_c "20d PSOE"            0.009  0.002  0.034
+15 sigma_rw_c "26j PSOE"            0.009  0.002  0.028
+16 sigma_rw_c "28a PSOE"            0.011  0.002  0.031
+17 sigma_rw_c "10n PSOE"            0.017  0.002  0.039
+18 sigma_rw_c "23j PSOE"            0.01   0.002  0.027
+19 sigma_rw_c "2026 PSOE"           0.006  0.001  0.018
+20 sigma_rw_c "20d VOX"             0.028  0.006  0.127
+21 sigma_rw_c "26j VOX"             0.028  0.006  0.124
+22 sigma_rw_c "28a VOX"             0.032  0.007  0.13 
+23 sigma_rw_c "10n VOX"             0.045  0.025  0.08 
+24 sigma_rw_c "23j VOX"             0.021  0.009  0.046
+25 sigma_rw_c "2026 VOX"            0.015  0.006  0.032
+26 sigma_rw_c "20d SUMAR"           0.046  0.015  0.11 
+27 sigma_rw_c "26j SUMAR"           0.107  0.055  0.21 
+28 sigma_rw_c "28a SUMAR"           0.018  0.005  0.048
+29 sigma_rw_c "10n SUMAR"           0.019  0.005  0.046
+30 sigma_rw_c "23j SUMAR"           0.015  0.005  0.036
+31 sigma_rw_c "2026 SUMAR"          0.024  0.007  0.054
+32 sigma_rw_c "20d Podemos+SALF"    0.051  0.01   0.21 
+33 sigma_rw_c "26j Podemos+SALF"    0.051  0.011  0.204
+34 sigma_rw_c "28a Podemos+SALF"    0.051  0.011  0.206
+35 sigma_rw_c "10n Podemos+SALF"    0.051  0.011  0.212
+36 sigma_rw_c "23j Podemos+SALF"    0.051  0.011  0.207
+37 sigma_rw_c "2026 Podemos+SALF"   0.066  0.04   0.106
+38 sigma_rw_c "20d regionales"      0.021  0.004  0.114
+39 sigma_rw_c "26j regionales"      0.021  0.004  0.114
+40 sigma_rw_c "28a regionales"      0.021  0.004  0.109
+41 sigma_rw_c "10n regionales"      0.021  0.004  0.111
+42 sigma_rw_c "23j regionales"      0.022  0.004  0.111
+43 sigma_rw_c "2026 regionales"     0.016  0.009  0.025
+44 sigma_rw_c "20d RESTO"           0.02   0.005  0.06 
+45 sigma_rw_c "26j RESTO"           0.029  0.009  0.072
+46 sigma_rw_c "28a RESTO"           0.019  0.005  0.051
+47 sigma_rw_c "10n RESTO"           0.026  0.011  0.054
+48 sigma_rw_c "23j RESTO"           0.024  0.011  0.051
+49 sigma_rw_c "2026 RESTO"          0.082  0.053  0.125
+50 tau_rw     ""                    0.722  0.476  1.05 
+51 kappa      ""                    0.519  0.123  0.957
+52 sigma_casa "PP"                  0.064  0.051  0.078
+53 sigma_casa "PSOE"                0.016  0.001  0.036
+54 sigma_casa "VOX"                 0.128  0.104  0.155
+55 sigma_casa "SUMAR"               0.111  0.089  0.137
+56 sigma_casa "Podemos+SALF"        0.196  0.144  0.264
+57 sigma_casa "regionales"          0.136  0.091  0.189
+58 sigma_casa "RESTO"               0.113  0.091  0.139
+59 log_phi    "20d"                 4.13   3.94   4.32 
+60 log_phi    "26j"                 5.05   4.82   5.27 
+61 log_phi    "28a"                 5.34   5.15   5.53 
+62 log_phi    "10n"                10.9    9.93  12.2  
+63 log_phi    "23j"                11.7   10.8   13.0  
+64 log_phi    "2026"               10.6    9.52  12.0  
+65 mu_gen     "PP"                 -0.022 -0.11   0.066
+66 mu_gen     "PSOE"                0.033 -0.051  0.113
+67 mu_gen     "VOX"                -0.004 -0.12   0.109
+68 mu_gen     "SUMAR"               0.051 -0.048  0.148
+69 mu_aut     "PP"                  0.085  0.041  0.128
+70 mu_aut     "PSOE"                0.026 -0.012  0.064
+71 mu_aut     "VOX"                 0.024 -0.036  0.084
+72 mu_aut     "SUMAR"              -0.003 -0.164  0.164
+73 sigma_gen  "PP"                  0.135  0.091  0.197
+74 sigma_gen  "PSOE"                0.123  0.082  0.182
+75 sigma_gen  "VOX"                 0.179  0.118  0.276
+76 sigma_gen  "SUMAR"               0.15   0.095  0.243
+77 sigma_aut  "PP"                  0.131  0.108  0.161
+78 sigma_aut  "PSOE"                0.12   0.098  0.147
+79 sigma_aut  "VOX"                 0.175  0.139  0.221
+80 sigma_aut  "SUMAR"               0.146  0.1    0.224
+81 gamma      ""                    0.025 -0.364  0.408
+82 Omega      "PSOE-PP"             0.004 -0.288  0.274
+83 Omega      "VOX-PP"             -0.508 -0.697 -0.265
+84 Omega      "SUMAR-PP"           -0.082 -0.535  0.418
+85 Omega      "VOX-PSOE"           -0.357 -0.57  -0.107
+86 Omega      "SUMAR-PSOE"         -0.286 -0.746  0.294
+87 Omega      "SUMAR-VOX"           0.34  -0.279  0.792
+88 sigma_b    "PP"                  0.065  0.043  0.094
+89 sigma_b    "PSOE"                0.056  0.034  0.084
+90 sigma_b    "VOX"                 0.068  0.029  0.117
+91 sigma_b    "SUMAR"               0.069  0.007  0.197
+92 err_new    "PP"                 -0.02  -0.273  0.229
+93 err_new    "PSOE"                0.036 -0.195  0.257
+94 err_new    "VOX"                -0.005 -0.353  0.324
+95 err_new    "SUMAR"               0.053 -0.23   0.337
+
+Voto de la media de las casas el día E (%):
+# A tibble: 14 × 6
+   partido  semana fecha      mediana   q05   q95
+   <chr>     <dbl> <date>       <dbl> <dbl> <dbl>
+ 1 PP           78 2026-11-23    31.1  29.6  32.5
+ 2 PSOE         78 2026-11-23    27.4  26.2  28.6
+ 3 VOX          78 2026-11-23    19.3  18    20.7
+ 4 SUMAR        78 2026-11-23     6.6   5.7   7.4
+ 5 PODEMOS      78 2026-11-23     1.7   1.2   2.3
+ 6 SALF         78 2026-11-23     1.7   1.2   2.3
+ 7 Junts        78 2026-11-23     1.4   1.2   1.6
+ 8 ERC          78 2026-11-23     2.2   2     2.6
+ 9 PNV          78 2026-11-23     0.9   0.8   1.1
+10 EH_Bildu     78 2026-11-23     1.4   1.2   1.6
+11 BNG          78 2026-11-23     0.9   0.8   1.1
+12 CC           78 2026-11-23     0.4   0.4   0.5
+13 UPN          78 2026-11-23     0.1   0.1   0.2
+14 RESTO        78 2026-11-23     4.7   3.3   6.7
+
+Escaños (mapa):
+# A tibble: 14 × 6
+   partido  mediana   q05   q95 media etiqueta
+   <chr>      <dbl> <dbl> <dbl> <dbl>    <dbl>
+ 1 PP           125   102   150 126.       126
+ 2 PSOE         113    92   135 114.       114
+ 3 VOX           67    43    93  67.2       67
+ 4 SUMAR         12     7    20  12.4       13
+ 5 ERC           10     8    13  10.1       10
+ 6 EH Bildu       7     6     9   7.2        7
+ 7 Junts          5     4     7   5.3        5
+ 8 PNV            4     3     6   4.4        4
+ 9 BNG            2     2     4   2.4        2
+10 CC             1     1     1   1          1
+11 UPN            1     0     1   0.6        1
+12 AA             0     0     0   0.1        0
+13 PODEMOS        0     0     1   0.2        0
+14 SALF           0     0     0   0          0
+# A tibble: 3 × 2
+  escenario          prob
+  <chr>             <dbl>
+1 PP solo >= 176   0.001 
+2 PP + VOX >= 176  0.932 
+3 izquierda >= 176 0.0547
+[19:45:44] ·16_ablacion_error.R
+Loading required package: Rcpp
+Loading 'brms' package (version 2.23.0). Useful instructions
+can be found by typing help('brms'). A more detailed introduction
+to the package is available through vignette('brms_overview').
+
+Attaching package: ‘brms’
+
+The following object is masked from ‘package:stats’:
+
+    ar
+
+This is cmdstanr version 0.9.0.9002
+- CmdStanR documentation and vignettes: mc-stan.org/cmdstanr
+- CmdStan path: /Users/jlcanadas/.cmdstan/cmdstan-2.40.0
+- CmdStan version: 2.40.0
+
+Attaching package: ‘tidybayes’
+
+The following objects are masked from ‘package:brms’:
+
+    dstudent_t, pstudent_t, qstudent_t, rstudent_t
+
+
+Attaching package: ‘gtools’
+
+The following objects are masked from ‘package:brms’:
+
+    ddirichlet, rdirichlet
+
+Loading required package: Matrix
+
+Attaching package: ‘Matrix’
+
+The following objects are masked from ‘package:tidyr’:
+
+    expand, pack, unpack
+
+
+Attaching package: ‘lme4’
+
+The following object is masked from ‘package:brms’:
+
+    ngrps
+
+Fuera (sin n publicado): 1 encuestas — InvyMark 
+Fuera (casas_fuera: CIS, ElectoPanel ): 25 encuestas
+Fuera (tracking, solapada con una entrega posterior): 8 entregas — SocioMétrica 24–26 sep 26; SocioMétrica 1–3 oct 26; SocioMétrica 10–11 oct 26; SocioMétrica 1 sep–25 oct 26; SocioMétrica 1 sep–1 nov 26; SW Demoscopia 26 oct–4 nov 26; SW Demoscopia 26 oct–5 nov 26; 40dB 10–12 nov 26 
+Fuera (tracking, solapada con una entrega posterior): 34 entregas — ElectoPanel 12–13 jun 25; ElectoPanel 13–20 jun 25; ElectoPanel 20–27 jun 25; ElectoPanel 5–11 jul 25; ElectoPanel 11–18 jul 25; ElectoPanel 11–25 jul 25; ElectoPanel 18 jul–1 ago 25; ElectoPanel 28 jul–9 ago 25; ElectoPanel 1–17 ago 25; ElectoPanel 1–22 ago 25; ElectoPanel 22–29 ago 25; ElectoPanel 6–12 sep 25; ElectoPanel 6–12 dic 25; ElectoPanel 27 dic–3 ene 26; ElectoPanel 1–10 ene 26; ElectoPanel 10–16 ene 26; ElectoPanel 31 ene–6 feb 26; ElectoPanel 1–12 feb 26; ElectoPanel 28 feb–4 mar 26; ElectoPanel 28 feb–6 mar 26; ElectoPanel 16–20 mar 26; ElectoPanel 12–17 abr 26; ElectoPanel 12–24 abr 26; ElectoPanel 20 abr–1 may 26; ElectoPanel 1–8 may 26; ElectoPanel 15 jul–28 ago 26; ElectoPanel 15 ago–3 sep 26; ElectoPanel 1–10 sep 26; ElectoPanel 1–18 sep 26; SocioMétrica 24–26 sep 26; SocioMétrica 1–3 oct 26; SocioMétrica 10–11 oct 26; SocioMétrica 1 sep–25 oct 26; SocioMétrica 1 sep–1 nov 26 
+
+Escaños con solo el voto latente (mediana [IC90]):
+# A tibble: 15 × 2
+   partido  txt          
+   <chr>    <chr>        
+ 1 PP       128 [120-136]
+ 2 PSOE     110 [103-117]
+ 3 VOX      67 [60-75]   
+ 4 ERC      10 [8-13]    
+ 5 SUMAR    10 [8-12]    
+ 6 EH Bildu 7 [6-9]      
+ 7 Junts    5 [4-7]      
+ 8 PNV      4 [3-6]      
+ 9 AA       3 [2-5]      
+10 BNG      2 [2-4]      
+11 CC       1 [1-1]      
+12 UPN      1 [0-1]      
+13 PODEMOS  0 [0-1]      
+14 RESTO    0 [0-0]      
+15 SALF     0 [0-0]      
+[19:46:05] ·17_sensibilidad_omega.R
+Loading required package: Rcpp
+Loading 'brms' package (version 2.23.0). Useful instructions
+can be found by typing help('brms'). A more detailed introduction
+to the package is available through vignette('brms_overview').
+
+Attaching package: ‘brms’
+
+The following object is masked from ‘package:stats’:
+
+    ar
+
+This is cmdstanr version 0.9.0.9002
+- CmdStanR documentation and vignettes: mc-stan.org/cmdstanr
+- CmdStan path: /Users/jlcanadas/.cmdstan/cmdstan-2.40.0
+- CmdStan version: 2.40.0
+
+Attaching package: ‘tidybayes’
+
+The following objects are masked from ‘package:brms’:
+
+    dstudent_t, pstudent_t, qstudent_t, rstudent_t
+
+
+Attaching package: ‘gtools’
+
+The following objects are masked from ‘package:brms’:
+
+    ddirichlet, rdirichlet
+
+Loading required package: Matrix
+
+Attaching package: ‘Matrix’
+
+The following objects are masked from ‘package:tidyr’:
+
+    expand, pack, unpack
+
+
+Attaching package: ‘lme4’
+
+The following object is masked from ‘package:brms’:
+
+    ngrps
+
+Fuera (sin n publicado): 1 encuestas — InvyMark 
+Fuera (casas_fuera: CIS, ElectoPanel ): 25 encuestas
+Fuera (tracking, solapada con una entrega posterior): 8 entregas — SocioMétrica 24–26 sep 26; SocioMétrica 1–3 oct 26; SocioMétrica 10–11 oct 26; SocioMétrica 1 sep–25 oct 26; SocioMétrica 1 sep–1 nov 26; SW Demoscopia 26 oct–4 nov 26; SW Demoscopia 26 oct–5 nov 26; 40dB 10–12 nov 26 
+Fuera (tracking, solapada con una entrega posterior): 34 entregas — ElectoPanel 12–13 jun 25; ElectoPanel 13–20 jun 25; ElectoPanel 20–27 jun 25; ElectoPanel 5–11 jul 25; ElectoPanel 11–18 jul 25; ElectoPanel 11–25 jul 25; ElectoPanel 18 jul–1 ago 25; ElectoPanel 28 jul–9 ago 25; ElectoPanel 1–17 ago 25; ElectoPanel 1–22 ago 25; ElectoPanel 22–29 ago 25; ElectoPanel 6–12 sep 25; ElectoPanel 6–12 dic 25; ElectoPanel 27 dic–3 ene 26; ElectoPanel 1–10 ene 26; ElectoPanel 10–16 ene 26; ElectoPanel 31 ene–6 feb 26; ElectoPanel 1–12 feb 26; ElectoPanel 28 feb–4 mar 26; ElectoPanel 28 feb–6 mar 26; ElectoPanel 16–20 mar 26; ElectoPanel 12–17 abr 26; ElectoPanel 12–24 abr 26; ElectoPanel 20 abr–1 may 26; ElectoPanel 1–8 may 26; ElectoPanel 15 jul–28 ago 26; ElectoPanel 15 ago–3 sep 26; ElectoPanel 1–10 sep 26; ElectoPanel 1–18 sep 26; SocioMétrica 24–26 sep 26; SocioMétrica 1–3 oct 26; SocioMétrica 10–11 oct 26; SocioMétrica 1 sep–25 oct 26; SocioMétrica 1 sep–1 nov 26 
+
+P(PP + VOX >= 176):
+# A tibble: 3 × 2
+  variante  p_pp_vox_176
+  <chr>            <dbl>
+1 base             0.926
+2 vox_pp_05        0.876
+3 r_error          0.886
+[19:46:58] Huella de las entradas guardada en vivo/huella_entradas.csv
+[19:46:58] 3. comparación con octubre: se salta (usa --con-comparar)
+[19:46:58] Listo. Recuerda el commit y el push: los enlaces del post apuntan a blob/master.
+[19:46:58] 2. histórico:84filas; encuestas hasta2026-11-13
+[19:46:59] 2b. histórico provincial:1090filas
+[19:46:59] 3. render del tracker
+[19:46:59] 3. fecha del post:2026-11-15
+[1m[34m[1/5] 2026/10/full-bayesian/seguimiento.qmd[39m[22m
+[31m
+
+processing file: seguimiento.qmd
+[39m1/61                      
+2/61 [setup]              
+3/61                      
+4/61 [voto-29n]           
+5/61                      
+6/61 [tbl-voto-29n]       
+7/61                      
+8/61 [fig-tendencia-viva] 
+9/61                      
+10/61 [reglas-mapa]        
+11/61                      
+12/61 [datos-escanos-fig]  
+13/61                      
+14/61 [fig-escanos-grandes]
+15/61                      
+16/61 [fig-escanos-resto]  
+17/61                      
+18/61 [tbl-escanos-vivos]  
+19/61                      
+20/61 [tbl-mayorias]       
+21/61                      
+22/61 [datos-mayorias]     
+23/61                      
+24/61 [fig-mayorias]       
+25/61                      
+26/61 [datos-ppvox]        
+27/61                      
+28/61 [fig-heatmap-ppvox]  
+29/61                      
+30/61 [tbl-voto-prov]      
+31/61                      
+32/61 [tbl-esc-prov]       
+33/61                      
+34/61 [nota-mediana]       
+35/61                      
+36/61 [tbl-ultimo]         
+37/61                      
+38/61 [tbl-lleva-ultimo]   
+39/61                      
+40/61 [ejemplo-granada]    
+41/61                      
+42/61 [tbl-solapes]        
+43/61                      
+44/61 [tbl-encuestas]      
+45/61                      
+46/61 [tbl-agregadas]      
+47/61                      
+48/61 [cambios]            
+49/61                      
+50/61 [cambios-texto]      
+51/61                      
+52/61 [tbl-marcador]       
+53/61                      
+54/61 [cambios-prov]       
+55/61                      
+56/61 [cambios-prov-texto] 
+57/61                      
+58/61 [tbl-cambios-prov]   
+59/61                      
+60/61 [fig-historico]      
+61/61                      
+[31moutput file: seguimiento.knit.md
+
+[39m[31mWarning message:
+[39m[31mIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :
+  'big.mark' and 'decimal.mark' are both '.', which could be confusing
+[39m[0m[33mUnable to add system certificate to certificate store: InvalidCertificate(BadEncoding)[0m
+[0m[38;5;245m30820304308201f0a00302010202108cb9b822e7160d9b4c25b33ddea47b60300906052b0e03021d0500302f312d302b0603550403132438383461336238302d306236642d343834342d393632362d316662643739353136316664301e170d3235313131323038303530335a170d3236313131333038303530335a302f312d302b0603550403132438383461336238302d306236642d343834342d393632362d31666264373935313631666430820122300d06092a864886f70d01010105000382010f003082010a0282010100bfe914e502738da9e8fc5b634da07e5b72543dd34c63a79acbd5cb71308eafc1784edaf18bce3ab1ae43d3f72cb18260b3fe4f4686ae49d9f2c65ad0acb2095ddaf1d0b0c3c35caa825d10088dea2ea1502357ec3ce0bea1bcec421dcdf03100a02c2ffa58281e13f69bbbfba8c1cf6effc056be85a2574991340b5427c3fca633fcf22afebdeeb66c678583740f88084d901a9a56382afb478168a23dd55bf005c382949017956478a420f628710ebb9f64408ab68e2c28c0059d0e3b8b6563d3b268a87d31a5ef5846dab0dc7c48796c8d7a9f1c2da616b155e3fadf6b02cc8d69788b23d24b7e438e73463a0fb9d34943db4acd8c1947ccb27b8006d5aa590203010001811100803b4a886d0b444896261fbd795161fd821100803b4a886d0b444896261fbd795161fd300906052b0e03021d050003820101009bdf6687c53a9d4cacbf5592080f1caacc4343160073c6e94f85a28ee41ae4c18b0ca542e7f11b6ec5b8ec7c90c7e0ec4b02c91f78d6705e033e457ab70afc1d7431dfea8cee8013360f7581efade3e435dbaf53798ea042c9f7c88c6e9c7bcce190d85ba24e778d0e2a603086113f281b579b09f8a6f407b699e0eb9c85db4dc4bb6530697356b6329428f84534e2c8eb2823bab7dc3e9a9b1de332406132c030d3122d2d9224332c7ac8d57ccd596e0f20b9a1bdb1ef1e0b6e1c6fec199d0572248e8872f6eadf756b6043bf1078e12ba9af359130d91d413b72d47468feadcc03825d61e1775b85e2cd1da080b8c063c4f43923914055db21d70a5a2d71c9[0m
+[1m[34m[2/5] blog.qmd[39m[22m
+[1m[34m[3/5] electoral.qmd[39m[22m
+[33mWARN: File /Users/jlcanadas/proyectos/blog_quarto/2026/05/escanos-stan-v3.qmd in the listing 'listing' contains no metadata.[39m
+[1m[34m[4/5] archive.qmd[39m[22m
+[1m[34m[5/5] 2026.qmd[39m[22m
+
+Output created: ../../../_site/2026/10/full-bayesian/seguimiento.html
+
+[1mpandoc [22m
+  to: html
+  output-file: blog.html
+  standalone: true
+  title-prefix: Muestrear no es pecado
+  section-divs: true
+  html-math-method: mathjax
+  wrap: none
+  default-image-extension: png
+  
+[1mmetadata[22m
+  document-css: false
+  link-citations: true
+  date-format: long
+  lang: en
+  editor: source
+  theme:
+    light: flatly
+    dark: darkly
+  listing:
+    contents:
+      - posts/
+      - 2026/
+      - 2025/
+      - 2024/
+      - 2023/
+      - 2022/
+      - 2021/
+      - 2020/
+      - 2019/
+    type: default
+    sort: date desc
+    sort-ui: true
+    filter-ui: true
+    feed:
+      categories: R
+    fields:
+      - date
+      - title
+      - reading-time
+      - description
+      - categories
+      - image
+    categories: true
+  page-layout: full
+  title-block-banner: true
+  page-navigation: true
+  
+Output created: _site/blog.html
+
+[1mpandoc [22m
+  to: html
+  output-file: archive.html
+  standalone: true
+  title-prefix: Muestrear no es pecado
+  section-divs: true
+  html-math-method: mathjax
+  wrap: none
+  default-image-extension: png
+  
+[1mmetadata[22m
+  document-css: false
+  link-citations: true
+  date-format: long
+  lang: en
+  editor: source
+  theme:
+    light: flatly
+    dark: darkly
+  title: Archive
+  page-layout: full
+  listing:
+    contents:
+      - posts/
+      - 2026/
+      - 2025/
+      - 2024/
+      - 2023/
+      - 2022/
+      - 2021/
+      - 2020/
+    type: table
+    fields:
+      - date
+      - title
+    sort: date desc
+  
+Output created: _site/archive.html
+
+[1mpandoc [22m
+  to: html
+  output-file: 2026.html
+  standalone: true
+  title-prefix: Muestrear no es pecado
+  section-divs: true
+  html-math-method: mathjax
+  wrap: none
+  default-image-extension: png
+  
+[1mmetadata[22m
+  document-css: false
+  link-citations: true
+  date-format: long
+  lang: en
+  editor: source
+  theme:
+    light: flatly
+    dark: darkly
+  title: '2026'
+  page-layout: full
+  page-navigation: false
+  listing:
+    contents: 2026/
+    type: table
+    categories: true
+    fields:
+      - date
+      - title
+    sort: date desc
+  
+Output created: _site/2026.html
+
+[19:48:19] Listo. Recuerda el commit y el push: los CSV de vivo/ van en git y el
+[19:48:19] post enlaza a los scripts en blob/master.

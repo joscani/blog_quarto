@@ -86,7 +86,12 @@ enseña una pieza del método (bruto frente a MRP, y por qué difieren).
    pregunta, no por el método.
 1. **Dónde estábamos**: (I) y (II) en tres frases, con enlaces.
 2. **Voto + simpatía** (`voto_sim`): por qué, y cuántas entrevistas se
-   ganan (tabla de n con y sin simpatía; cifra pendiente de sacar).
+   ganan. Con las mismas variables completas (27.638 entrevistas): con
+   `voto`, 22.798; con `voto_sim`, 24.753 (+1.955, +8,6 %). Por casa:
+   CIS +1.420 (+11,4 %), 40dB +307 (+5,6 %), MIC +176 (+4,9 %), Ateneo +52
+   (+4,1 %). Los que entran por simpatía: PSOE 594, OTROS 343, PP 307,
+   SUMAR 271, VOX 134 (comprobado el 2026-11-08 sobre
+   `encuestas_completo.rds`).
 3. **Seguro / dudoso en los datos** (no b_dud del modelo: aún no se ha
    presentado). Seguro = dice 10. Secuencia:
    - Tabla bruta de % de voto (20.552 entrevistas con seg y provincia;
@@ -114,8 +119,14 @@ enseña una pieza del método (bruto frente a MRP, y por qué difieren).
    a 80 %, PP+VOX pasa de 199,4 a 197,7 escaños (método `seg`), intervalos
    casi iguales. Después, quién entra (70,4 % → 80 %): VOX 18,5 %, OTROS
    10,9 %, BLANCO 8,9 %. Un solo método en el texto (`seg`); `celda` en
-   nota o caja plegada. PENDIENTE: por qué `seg` y `celda` difieren ya en
-   la participación base (198,6 frente a 195,1).
+   nota o caja plegada. Por qué `seg` y `celda` difieren ya en la base
+   (198,6 frente a 195,1), comprobado el 2026-11-08 con 100 draws: los dos
+   métodos dan los mismos votantes por celda (N · π_cal) y solo cambia la
+   proporción de seguros entre ellos. `seg`: 85,9 % (todos los "10" votan
+   y la participación se completa con dudosos); `celda`: 73,8 % (m, seguros
+   entre los que dan partido). Con más dudosos, `celda` da VOX 18,9 frente a
+   19,7, PP 27,5 frente a 27,9 y BLANCO +0,7 puntos. Script en el
+   scratchpad (`base_seg_celda.R`), no en el repo.
 6. **Lo que la encuesta no ve** (dos insights):
    - *Multinivel (pooling)*: Segovia y Soria, VOX. Bruto: Segovia 10,0 %
      (5 de 50), Soria 22,2 % (8 de 36), 12 puntos de hueco decididos por
@@ -139,6 +150,49 @@ enseña una pieza del método (bruto frente a MRP, y por qué difieren).
    brecha de género propia de los jóvenes (la postestratificación no
    inventa).
 
+**Cambio de estructura (José, 2026-11-08):** la sección 4 pasa a ser el
+núcleo del post: los tres pasos del método (participación binomial, voto +
+simpatía con seguro / dudoso como predictor, partir la celda en dos y
+agregar), con enlaces a los `.stan`, y una celda de ejemplo SIN entrevistas
+(hombres 35-44, estudios bajos, ABST, Madrid: 25.408 personas, 0
+entrevistas; VOX 39,5 % partida frente a 34,3 % sin partir). Marco: MRP con
+variable no censal (Kastellec et al. 2015; MRP Case Studies cap. 2). Nueva
+subsección "Celdas que nadie ha encuestado": 6.578 de 12.300 celdas sin
+entrevistas (16,8 % de la población); con alguna mitad vacía, 56,1 %. Queda
+un hueco "Lo que solo da el MRP" (provincia, edad, jóvenes) por discutir.
+Borrador en `iii-participacion.qmd` (`draft: true`).
+
+**Sección "Lo que solo da el MRP" (2026-11-08):** datos de
+`completo/17_votos_grupos.R` (12 s; 200 draws, uno de cada 5 de
+`escenarios.rds`; voto y "reserva" de los que no votan por provincia × sexo
+× edad × estudios y por provincia × recuerdo) en
+`completo/datos/votos_grupos.rds` (59 MB, SIN subir a la release: añadirlo a
+`mrp-multiencuesta-completo` y a `baja_datos.sh` antes de publicar). En el
+post: DT de voto y escaños por provincia, DT del escaño más reñido, VOX
+frente a AA (AA no supera a VOX en ningún grupo; P(AA escaño en Sevilla)
+14,3 %), votos que faltan (AA en Sevilla 22.905 de mediana, alcanza en el
+48 % de los draws), voto por sexo × edad y estudios, jóvenes por provincia.
+
+**Pendiente para la tarde del 2026-11-08 (José):** simplificar cómo se
+cuenta la participación y la celda de ejemplo en la sección 4 de
+`iii-participacion.qmd`. Ahora hay demasiado detalle (tres pasos con
+fórmulas, tablas de b_dud, piezas del logit, tabla 1 de vecinos, tabla 3
+con "sin partir"). Objetivo: que se entienda a la primera. Ideas para
+discutir, sin decidir: quedarse con una sola tabla de la celda (seguros,
+dudosos, suma); mandar fórmulas, b_dud y piezas del logit a un desplegable;
+decidir si la fila "sin partir" se queda.
+
+**Pendiente de comprobar (José, 2026-11-08):** SW Demoscopia dice que el
+40 % de los indecisos son votantes progresistas. Comprobarlo con
+`encuestas_completo.rds` (y, si sale, como insight del post). Antes de
+contar, decidir: (1) indeciso = sin `voto` ni simpatía (`voto_sim` NA), o
+sin `voto`; (2) progresista = recuerdo del 23-J de izquierda (PSOE, SUMAR,
+ERC, BILDU, BNG...) o ideología (`ideol5` izquierda / centro izquierda);
+(3) en bruto o postestratificado con la tabla (pesar por N de la celda).
+Dato ya conocido: el 48,5 % de los abstencionistas no seguros no da
+partido con `voto_sim` y son más de izquierda por ideología (media 0,412
+frente a 0,464).
+
 Fuera del post (o caja plegada al final): NumPyro frente a Stan, forma no
 centrada, glmmTMB como comprobación. Fuera: matriz de transferencias
 completa, VOX por estudios, pesos por celda y xgboost (como mucho, un
@@ -146,10 +200,11 @@ párrafo de "otras formas de hacerlo"; si se hace el xgboost, tidymodels
 con `finetune::tune_race_anova()`, `mn_log_loss` y CV agrupada por
 encuesta).
 
-Pendientes antes de escribir: n con y sin simpatía (sección 2); por qué
-`seg` y `celda` difieren en la base (sección 5); la referencia
-`2026/10/ref_provincial_23J_13.csv` tiene VOX = 0 en Santa Cruz de
-Tenerife (no usada; revisar si se usa).
+Pendientes antes de escribir: resueltos el 2026-11-08 (secciones 2 y 5).
+La referencia `2026/10/ref_provincial_23J_13.csv` tiene VOX = 0 en Santa
+Cruz de Tenerife: `12` y `08` solo leen provincia y diputados (no afecta a
+los escaños); `15_vox_provincia.R` lee el % de VOX del 23-J (`vox23`), así
+que no mostrar esa columna para Tenerife.
 
 **Apuntes para discutir (José, 2026-11-03), con la valoración hablada:**
 - Pesos por celda (N_celda / n_celda) a cada entrevistado y un modelo

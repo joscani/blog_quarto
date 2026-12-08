@@ -42,7 +42,7 @@ source(file.path(dir_proy, "iii-funciones.R")) # resultados_provinciales(), num(
 source(file.path(dir_proy, "00_partidos.R")) # territorio
 
 variante <- Sys.getenv("VARIANTE", "")
-stopifnot(variante %in% c("", "semilla_mn_gp"))
+stopifnot(variante %in% c("", "semilla_mn_gp", "semilla_mn_lr"))
 suf <- if (variante == "") "" else paste0("_", variante)
 dir_esc <- file.path(dir_completo, paste0("escenarios_seg", suf)) # lo usa resultados_provinciales()
 

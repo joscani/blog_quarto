@@ -32,6 +32,16 @@ encuestas <- tribble(
   "More in Common"  , "MIC sep"        , "2026-09" , "descargas/microdatos-2026-09/microdatos-septiembre-2026.sav"                          ,
   "Ateneo del Dato" , "Ateneo jun"     , "2026-06" , "descargas/atdt-dat-expresidentes-corrupcion.csv" # campo 9-12 jun 2026
 )
+# Encuestas inventariadas que todavía NO entran en el modelo: se revisan
+# antes de unirlas al resto. Pasarlas a `encuestas` cuando estén revisadas.
+encuestas_pendientes <- tribble(
+  ~casa  , ~estudio   , ~mes      , ~fichero                                                                                   ,
+  "40dB" , "40dB nov" , "2026-11" , "descargas/97_Noviembre_2026_ Preelectoral_I/03_Datos_noviembre_2026_preelectoral_I.sav" # preelectoral I, campo 2-4 nov 2026, n = 2.000 CAWI (añadida el 9 nov 2026)
+)
+# Prueba con las pendientes (CON_PENDIENTES=1): entran y la salida va a
+# encuestas_con_pendientes.rds; encuestas.rds no se toca
+con_pend <- Sys.getenv("CON_PENDIENTES") == "1"
+if (con_pend) encuestas <- bind_rows(encuestas, encuestas_pendientes)
 print(encuestas |> select(-fichero))
 
 # ---------------------------------------------------------------------------
@@ -80,6 +90,8 @@ recod_partido_otras <- function(x, no_validos) {
     grepl("^PSOE\\b", x) ~ "PSOE",
     grepl("^Vox$", x) ~ "VOX",
     grepl("^Sumar", x) ~ "SUMAR",
+    # 40dB nov (preelectoral I) ya no ofrece "Sumar": la opción es "Frente Amplio"
+    grepl("^Frente Amplio", x) ~ "SUMAR",
     grepl("Podemos", x) ~ "PODEMOS",
     grepl("^ERC\\b", x) ~ "ERC",
     grepl("Junts", x) ~ "JUNTS",
@@ -585,5 +597,6 @@ print(
   row.names = FALSE
 )
 
-saveRDS(todas, file.path(dir_datos, "encuestas.rds"))
-cat("\nguardado encuestas.rds:", nrow(todas), "entrevistas\n")
+f_enc <- if (con_pend) "encuestas_con_pendientes.rds" else "encuestas.rds"
+saveRDS(todas, file.path(dir_datos, f_enc))
+cat("\nguardado", f_enc, ":", nrow(todas), "entrevistas\n")

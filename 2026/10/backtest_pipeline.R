@@ -347,6 +347,12 @@ backtest_eleccion <- function(
   }
 
   esc <- matrix(0, b, length(con_datos), dimnames = list(NULL, con_datos))
+  # escaños de cada draw en cada provincia (para la calibración por escaño)
+  esc_prov <- array(
+    0,
+    c(b, nrow(fam_prov), length(con_datos)),
+    dimnames = list(NULL, prov_i, con_datos)
+  )
   derecha <- logical(b)
   for (k in seq_len(b)) {
     for (i in seq_len(nrow(fam_prov))) {
@@ -370,6 +376,7 @@ backtest_eleccion <- function(
       v[v < 0.03] <- 0
       h <- dhondt(v, fp$n_diputados[1])
       esc[k, ] <- esc[k, ] + h[con_datos]
+      esc_prov[k, i, ] <- h[con_datos]
     }
     # PP + VOX en el total nacional del draw (antes se comparaba con 176 el
     # reparto de cada provincia, y salía siempre 0)
@@ -409,6 +416,10 @@ backtest_eleccion <- function(
     id = id,
     votos = tab_votos,
     escanos = tab_esc,
+    esc_prov = esc_prov,
+    real_prov = d$prov |>
+      filter(familia %in% con_datos) |>
+      select(codigo_provincia, familia, escanos, n_diputados),
     p_derecha = mean(derecha),
     real_derecha = sum(real$real_esc[real$familia %in% c("PP", "VOX")]),
     n_enc = K,

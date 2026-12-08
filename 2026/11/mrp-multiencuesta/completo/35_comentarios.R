@@ -47,7 +47,7 @@ encuestas_todas <- readRDS(file.path(dir_completo, "encuestas_completo.rds"))
 # VARIANTE=semilla_mn_gp (16 nov 2026): lee tabla_post y posterior_celdas_80 de esa
 # variante y escribe con el sufijo _semilla_mn_gp (no toca lo publicado)
 variante <- Sys.getenv("VARIANTE", "")
-stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp"))
+stopifnot(variante %in% c("", "semilla_mn", "semilla_mn_gp", "semilla_mn_lr"))
 suf <- if (variante == "") "" else paste0("_", variante)
 # PART=70 (17 nov 2026): posterior_celdas_70 (participación del 23-J); por
 # defecto, 80. Con otra participación, la salida lleva _70 / _75 delante del sufijo.

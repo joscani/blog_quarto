@@ -20,6 +20,7 @@ Todos los ficheros están fuera de git (`descargas/` está en `.gitignore`).
 | 40dB | Barómetro septiembre 2026 | `2026/10/mrp-raking/datos/2026_09_barometro_descargables/03_Datos_septiembre_2026.sav` | 2.000 |
 | 40dB | Barómetro octubre 2026 | `2026/10/mrp-raking/datos/2026_10_barometro_descargables/03_Datos_octubre_2026.sav` | 2.000 |
 | 40dB | Flash octubre 2026 (8 oct) | `descargas/2026_10_08_barometro_flash_descargables/03_Datos_octubre_2026_flash.sav` | 800 |
+| 40dB | Preelectoral I noviembre 2026 (campo 2-4 nov), **pendiente: inventariada pero fuera del modelo hasta revisarla** | `descargas/97_Noviembre_2026_ Preelectoral_I/03_Datos_noviembre_2026_preelectoral_I.sav` | 2.000 |
 | More in Common | Estimación electoral abril 2026 | `descargas/microdatos-2026-05/microdatos-mayo-2026.sav` | 2.547 |
 | More in Common | Estimación electoral junio 2026 | `descargas/microdatos-2026-07/microdatos-julio-2026.sav` | 2.277 |
 | More in Common | Estimación electoral septiembre | `descargas/microdatos-2026-09/microdatos-septiembre-2026.sav` | 2.144 |
@@ -407,3 +408,24 @@ Si hiciera falta reajustar (no debería): entradas en git `datos/celdas_brms.rds
 - Idea: derivar de la tabla IPF un peso para cada entrevistado (cuánto vale su celda en la población sintética: N de la tabla / entrevistas en esa celda, o el peso de raking del IPF ya calculado). Con esos pesos se puede ajustar un modelo que use variables que NO están en la tabla de postestratificación (renta, tamaño de municipio, ...), predecir por encuestado y recombinar las probabilidades estimadas con los pesos para recuperar estimaciones de población sin postestratificar.
 - Ventaja: libera el modelo de tener que vivir dentro de las variables de la tabla; la tabla solo aporta la distribución de la población entre celdas.
 - Para compartir las tablas con terceros: exportadas a CSV el 2026-10-27 — `2026/10/mrp-raking/datos/tabla_ipf_ccaa.csv` (19 CCAA × 2 sexo × 7 edad × 3 edu × 13 recuerdo = 10.374 filas, 36,83 M) y `2026/11/mrp-multiencuesta/datos/tabla_ipf_provincia.csv` (52 provincias × lo demás = 28.392 filas, 36,72 M; con código INE de provincia y CCAA). Formato largo, etiquetas legibles, ceros estructurales explícitos (18-20 solo tiene NO_PODIA). Si se enlazan desde un post, subirlas a la release correspondiente con `gh release upload <tag> <ficheros> --clobber`.
+
+## 2026-11-12: metodología de Kiko Llaneras (El País), para comparar con la nuestra
+
+Fuente: texto metodológico de su modelo de generales, pegado por el usuario el 2026-11-12. Lo usan desde 2016 en unas 40 elecciones.
+
+Sus cuatro pasos:
+1. Promedio de encuestas. Pondera cada sondeo por tamaño, fecha y precisión histórica de la encuestadora (según su comparador).
+2. Proyección a provincia con un modelo logístico. Parte de las generales de 2023. Para partidos nuevos o separados usa las europeas de 2024 y las andaluzas de 2026. Añade microdatos del CIS de cada comunidad.
+3. Incertidumbre calibrada con los errores de 44 elecciones en España desde 1986 y una base internacional de miles de sondeos. El error depende del tamaño del partido y de los días que faltan. Usa t de Student (colas anchas) y errores correlacionados entre partidos. El error tiene una parte común a toda España y otra propia de cada provincia.
+4. 20.000 simulaciones con D'Hondt y barrera del 3 % por circunscripción.
+
+Comunicación: escaño seguro si lo gana en > 99 % de simulaciones; probable entre 75 % y 99 %; en juego entre 25 % y 75 %. Calibración en generales 2016–2023: 202 escaños en juego cumplidos frente a 195 predichos. En gráficos nacionales agrupa como "Izquierdas" a Frente Amplio, Podemos, Compromís-Front Valencià, Unidad del Pueblo Canario y Ara Més-Front Ampli.
+
+| Pieza | Llaneras | Nosotros (estado a 2026-11-12) | Mejora posible |
+|---|---|---|---|
+| Combinar encuestas | Promedio ponderado por tamaño, fecha y precisión histórica | MRP sobre microdatos con efecto casa | Peso o prior del efecto casa según precisión histórica de cada casa |
+| Provincia | Logístico desde 23J + europeas/andaluzas + CIS por CCAA | Postestratificación provincial (tabla IPF con recuerdo de voto) | Usar europeas 2024 y andaluzas 2026 para partidos nuevos o separados |
+| Error de encuestas | t de Student, correlado entre partidos, nacional + provincial, según tamaño y días | `err_new` de full-bayesian (MVN, solo nacional), propuesto y no aplicado | Colas t, componente provincial, dependencia del tamaño y de los días |
+| Escaños | 20.000 simulaciones, D'Hondt, 3 % | D'Hondt, 3 %, una simulación por draw del posterior | Ninguna clara |
+| Validación | Backtest 2016–2023 de las categorías de escaño | Backtest con preelectorales del CIS, pendiente | Hacer el backtest y medir la calibración de "en juego" igual que ellos |
+| Comunicación | Seguro / probable / en juego por escaño | Probabilidades por provincia y mayorías | Adoptar las mismas tres categorías |

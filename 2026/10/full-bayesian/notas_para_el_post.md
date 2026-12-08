@@ -250,3 +250,23 @@ ggplot(bloques_draws, aes(x = escanos, y = bloque, fill = bloque)) +
   labs(x = "Escaños", y = NULL)
 ```
 ````
+
+## Comparación con el modelo de Kiko Llaneras (El País), 2026-11-12
+
+Texto completo de su metodología en `2026/11/mrp-multiencuesta/PLAN.md` (sección del 2026-11-12).
+"Nosotros" está comprobado en `modelo_conjunto.stan` (cabecera) y `../simular_escanos.R` (cabecera).
+
+| Pieza | Llaneras | Nosotros | ¿Copiar? |
+|---|---|---|---|
+| Combinar encuestas | Promedio ponderado por tamaño, fecha y precisión histórica de la casa | Paseo aleatorio + efecto casa + Dirichlet-multinomial | No: el sesgo histórico de las casas mueve ~0,3 puntos (ver sección 7) |
+| Error común | t de Student, correlado, según tamaño del partido y días hasta votar | MVN en logit, correlado (Omega), aprendido de generales + autonómicas, medido el día E | Probar colas t; error según días |
+| Error provincial | Parte propia de cada provincia | Shock jerárquico CCAA + provincia (cobertura 0,94 en el backtest provincial) | Ya lo tenemos, y con nivel CCAA |
+| Partidos nuevos | Europeas 2024 y andaluzas 2026 | SALF desde europeas; AA desde autonómicas 5/2026 | Ya lo tenemos |
+| Calibración | 44 elecciones desde 1986 + base internacional | Generales 2015–2023 + autonómicas | Ampliar a generales anteriores a 2015 |
+| Comunicación | Escaño seguro (> 99 %), probable (75–99 %), en juego (25–75 %); 202 en juego cumplidos frente a 195 predichos | Mayorías y escaños por partido | Sí: mismas categorías y misma prueba en el backtest |
+
+Ideas que sí pueden mejorar el modelo:
+1. Colas t en el error común: `multi_student_t` en lugar de MVN, con nu estimado o fijo (4–7). Con 4 generales y pocas autonómicas, nu estará mal identificado; probar con nu fijo y ver el backtest.
+2. Error según días hasta la elección: ahora `err_new` es el error del día E y el paseo aleatorio lleva la incertidumbre hasta ese día. Comprobar que la suma da la anchura correcta a 2–3 semanas.
+3. Error según tamaño del partido: en logit ya escala con el tamaño, pero no lo he comparado con sus datos.
+4. Categorías de escaño (seguro, probable, en juego) por provincia, y su calibración con los fits del backtest (`fit_conjunto_bt_*.rds`).

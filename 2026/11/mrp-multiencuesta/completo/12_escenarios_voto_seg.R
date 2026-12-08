@@ -41,7 +41,39 @@ stopifnot(fuente %in% c("stan", "numpyro"))
 dir_proy <- here::here("2026/11/mrp-multiencuesta")
 dir_datos <- file.path(dir_proy, "datos")
 dir_completo <- file.path(dir_proy, "completo", "datos")
-dir_salida <- file.path(dir_completo, if (fuente == "stan") "escenarios_seg" else "escenarios_seg_numpyro")
+# VARIANTE=con_nov (solo con FUENTE=numpyro): datos y draws con el 40dB de noviembre
+variante <- Sys.getenv("VARIANTE", "")
+# VARIANTE=tabla_ccaa: draws de NumPyro reajustados con los pesos de provincia de
+# la tabla con semilla de CCAA (14 nov 2026)
+# VARIANTE=tabla_ccaa_cjoven: lo mismo con el efecto CCAA x joven (--ccaa-joven)
+# VARIANTE=semilla_mn (16 nov 2026, solo con FUENTE=stan): tabla con semilla multinivel,
+# su ajuste de participación y fit_voto_seg_semilla_mn.rds. Escribe escenarios_seg_semilla_mn/.
+# VARIANTE=semilla_mn_ct (16 nov 2026, FUENTE=stan): lo mismo con el modelo con
+# tramo x CCAA (fit_voto_seg_semilla_mn_ct.rds). Escribe escenarios_seg_semilla_mn_ct/.
+# VARIANTE=semilla_mn_np: modelo con predictor de grupo de los 18-20. Escribe escenarios_seg_semilla_mn_np/.
+# VARIANTE=semilla_mn_lr (17 nov 2026): como semilla_mn_gp, con el recuerdo de los 18-20
+# latente (fit_voto_seg_semilla_mn_lr.rds y fit_separado_nuts_part_semilla_mn_lr.rds).
+# VARIANTE=semilla_mn_lr_np24 (17 nov 2026): como semilla_mn_lr, con el predictor de los
+# jóvenes para 18-24 y lengua cooficial x 18-24 (fit_voto_seg_semilla_mn_lr_np24.rds)
+es_mn <- variante %in% c("semilla_mn", "semilla_mn_ct", "semilla_mn_np", "semilla_mn_gp", "semilla_mn_lr",
+                         "semilla_mn_lr_np24", "semilla_mn_lr_c24")
+con_ct <- variante == "semilla_mn_ct"
+# VARIANTE=semilla_mn_lr_c24 (18 nov 2026): como semilla_mn_lr_np24 sin lengua (solo el corte en 24)
+con_np24 <- variante == "semilla_mn_lr_np24" # lengua x 18-24
+corte24 <- variante %in% c("semilla_mn_lr_np24", "semilla_mn_lr_c24") # predictor de los jóvenes para 18-24
+con_lr <- variante %in% c("semilla_mn_lr", "semilla_mn_lr_np24", "semilla_mn_lr_c24")
+con_gp <- variante %in% c("semilla_mn_gp", "semilla_mn_lr", "semilla_mn_lr_np24", "semilla_mn_lr_c24")
+con_np <- variante %in% c("semilla_mn_np", "semilla_mn_gp", "semilla_mn_lr", "semilla_mn_lr_np24", "semilla_mn_lr_c24")
+stopifnot(variante %in% c("", "con_nov", "tabla_ccaa", "tabla_ccaa_cjoven", "semilla_mn", "semilla_mn_ct",
+                          "semilla_mn_np", "semilla_mn_gp", "semilla_mn_lr", "semilla_mn_lr_np24", "semilla_mn_lr_c24"),
+          # variantes viejas (con_nov, tabla_ccaa*): solo NumPyro; semilla_mn_*: Stan o, desde el
+          # 18 nov 2026, NumPyro (numpyro/mrp_voto_seg_np.py con el npz de la variante)
+          variante == "" || es_mn || fuente == "numpyro",
+          fuente == "stan" || !con_ct)
+suf <- if (variante == "") "" else paste0("_", variante)
+suf_mn <- if (es_mn) "_semilla_mn" else "" # entradas y participación propias de semilla_mn
+suf_fit <- if (es_mn) suf else "" # fit del voto de la variante
+dir_salida <- file.path(dir_completo, paste0(if (fuente == "stan") "escenarios_seg" else "escenarios_seg_numpyro", suf))
 dir.create(dir_salida, showWarnings = FALSE)
 source(file.path(dir_proy, "00_partidos.R")) # territorio
 
@@ -50,15 +82,55 @@ set.seed(2026)
 
 # ---- 1. Celdas, niveles, escenarios -------------------------------------------
 
-entradas <- readRDS(file.path(dir_completo, "entradas_escenarios.rds"))
+entradas <- readRDS(file.path(dir_completo, paste0("entradas_escenarios", suf_mn, ".rds")))
 post <- entradas$post
+# IMPUTA_1820=1 (17 nov 2026): los de 18-20 se predicen como los de 21-24 de su
+# provincia, sexo y estudios (imputa_rec_18_20.R). Mismos fits; salidas con _r21.
+imputa_1820 <- Sys.getenv("IMPUTA_1820", "") == "1"
+if (imputa_1820) {
+  source(file.path(dir_proy, "completo", "imputa_rec_18_20.R"))
+  con_edu_1820 <- Sys.getenv("IMPUTA_1820_EDU", "1") == "1"
+  post <- imputa_rec_18_20(post, con_edu = con_edu_1820)
+}
+# VARIANTE=semilla_mn_lr (17 nov 2026): recuerdo latente de los 18-20 en el ajuste;
+# en la tabla, sus celdas se parten por el recuerdo de los de 21-24 de su provincia
+# y sexo, pero siguen siendo de 18-20 (su edad, estudios y predictor de grupo)
+if (con_lr) {
+  stopifnot(!imputa_1820)
+  source(file.path(dir_proy, "completo", "imputa_rec_18_20.R"))
+  # DONANTE_1820 (17 nov 2026): sensibilidad de la tabla. "2534" = reparto de 25-34;
+  # "2134" = 21-24 y 25-34 juntos. El ajuste no cambia (sigue con 21-24); salidas _d2534 / _d2134
+  donante_1820 <- Sys.getenv("DONANTE_1820", "2124")
+  stopifnot(donante_1820 %in% c("2124", "2534", "2134"))
+  post <- imputa_rec_18_20(post, con_edu = FALSE, como_21_24 = FALSE,
+                           donante = switch(donante_1820, "2124" = "21-24", "2534" = "25-34", "2134" = c("21-24", "25-34")))
+}
+suf_1820 <- if (!imputa_1820) "" else if (con_edu_1820) "_r21" else "_r21b"
+if (con_lr && donante_1820 != "2124") suf_1820 <- paste0("_d", donante_1820)
+if (nzchar(suf_1820)) {
+  dir_salida <- paste0(dir_salida, suf_1820)
+  dir.create(dir_salida, showWarnings = FALSE)
+}
 lv <- entradas$lv
 part_obj <- entradas$part_obj
-mes_post <- entradas$mes_post
-x_voto <- readRDS(file.path(dir_completo, "datos_voto_seg.rds"))
+mes_post <- entradas$mes_post # índice del mes en el ajuste de participación del (II)
+# mes de la postestratificación del voto. Por defecto, el del (II) (2026-10).
+# En la variante con_nov, noviembre (MES_POST); la participación sigue con el
+# efecto de octubre, porque el ajuste del (II) no tiene noviembre
+mes_post_txt <- Sys.getenv("MES_POST", if (variante == "con_nov") "2026-11" else as.character(lv$mes[mes_post]))
+x_voto <- readRDS(file.path(dir_completo, paste0("datos_voto_seg", sub("_cjoven$|_lr_np24$|_lr_c24$|_ct$|_np$|_gp$|_lr$", "", suf), ".rds")))
 c_mezcla <- x_voto$c_mezcla
 # los índices de las celdas valen para los draws solo si los niveles son los del ajuste
-for (k in names(lv)) stopifnot(identical(as.character(lv[[k]]), as.character(x_voto$lv[[k]])))
+# (en la variante, los meses nuevos van al final: basta con que los de antes coincidan)
+for (k in names(lv)) {
+  a <- as.character(lv[[k]]); b <- as.character(x_voto$lv[[k]])
+  stopifnot(if (k == "mes" && variante != "") identical(a, head(b, length(a))) else identical(a, b))
+}
+mes_post_voto <- match(mes_post_txt, as.character(x_voto$lv$mes))
+stopifnot(!is.na(mes_post_voto))
+cat("postestratificación del voto en", mes_post_txt, "(participación con", as.character(lv$mes[mes_post]), ")\n")
+if (mes_post_txt != "2026-10") dir_salida <- paste0(dir_salida, "_post", sub("-", "", mes_post_txt))
+dir.create(dir_salida, showWarnings = FALSE)
 P <- nrow(post)
 N <- post$N
 mujer <- as.numeric(post$sexo == "M")
@@ -71,7 +143,13 @@ i_edad <- ix(post$edad, lv$edad)
 i_edu <- ix(post$edu, lv$edu)
 i_rec <- ix(post$rec, lv$rec)
 i_ccaa <- ix(post$ccaa, lv$ccaa)
+joven <- as.numeric(as.character(post$edad) %in% c("18-20", "21-24")) # para a_ccaa_joven
 i_prov <- ix(post$prov, lv$prov)
+# tramo x CCAA (variante semilla_mn_ct): índice como en mrp_voto_seg_ct.stan
+tramo_de_edad <- c("18-20" = 1L, "21-24" = 1L, "25-34" = 1L, "35-44" = 2L, "45-54" = 2L,
+                   "55-64" = 2L, "65+" = 3L)
+i_ct <- (i_ccaa - 1L) * 3L + unname(tramo_de_edad[as.character(post$edad)])
+stopifnot(!anyNA(i_ct))
 escenarios <- sort(c(0.65, part_obj, 0.75, 0.80))
 metodos <- c("seg", "celda")
 ne <- length(escenarios)
@@ -82,18 +160,45 @@ i_base <- which(escenarios == part_obj)
 vars_voto <- c("alpha", "b_mujer", "b_dud", "a_casa", "a_mes", "a_edad", "a_edu", "a_rec",
                "a_ccaa", "a_prov", "a_casa_rec", "a_dud_edad", "a_dud_rec")
 if (fuente == "stan") {
-  dv <- as_draws_rvars(readRDS(file.path(dir_completo, "fit_voto_seg.rds"))$fit$draws(vars_voto))
+  if (con_ct) vars_voto <- c(vars_voto, "a_ct")
+  if (con_np && !con_gp) vars_voto <- c(vars_voto, "b_ctx")
+  if (con_gp) vars_voto <- c(vars_voto, "b_np", "b_gp")
+  if (con_np24) vars_voto <- c(vars_voto, "b_lp")
+  dv <- as_draws_rvars(readRDS(file.path(dir_completo, paste0("fit_voto_seg", suf_fit, ".rds")))$fit$draws(vars_voto))
   g <- function(k) unname(draws_of(dv[[k]])) # draw x fila x partido, cadenas seguidas
   voto_lv <- as.character(x_voto$lv$voto)
 } else {
   reticulate::use_virtualenv("~/.virtualenvs/r-mrp-numpyro", required = TRUE)
   np <- reticulate::import("numpy", convert = FALSE)
-  z <- np$load(file.path(dir_completo, "voto_seg_numpyro_draws_nuts.npz"))
+  z <- np$load(file.path(dir_completo, paste0("voto_seg_numpyro_draws_nuts", suf, ".npz")))
   g <- function(k) reticulate::py_to_r(z$`__getitem__`(k))
   voto_lv <- as.character(g("voto_lv"))
   stopifnot(identical(voto_lv, as.character(x_voto$lv$voto)))
+  if ("a_ccaa_joven" %in% reticulate::py_to_r(z$files)) vars_voto <- c(vars_voto, "a_ccaa_joven")
+  if (con_np && !con_gp) stop("semilla_mn_np no está portada a NumPyro")
+  if (con_gp) vars_voto <- c(vars_voto, "b_np", "b_gp")
+  if (con_np24) vars_voto <- c(vars_voto, "b_lp")
+  stopifnot(all(vars_voto %in% reticulate::py_to_r(z$files)))
 }
 J <- length(voto_lv)
+ctx_post <- NULL
+if (con_np) { # predictor de grupo de los 18-20, el mismo que en el ajuste
+  source(file.path(dir_proy, "completo", "contexto_18_20.R"))
+  # filas con el predictor de los jóvenes: 18-20; en semilla_mn_lr_np24, 18-24 (como en 11)
+  jov_post <- as.integer(as.character(post$edad) %in% if (corte24) c("18-20", "21-24") else "18-20")
+  ctx_post <- contexto_18_20(as.character(post$prov), as.character(post$ccaa),
+                             jov_post, voto_lv, dir_datos)
+  if (con_gp) ctx21_post <- contexto_18_20(as.character(post$prov), as.character(post$ccaa),
+                                           1L - jov_post, voto_lv, dir_datos)
+}
+lpj_post <- NULL
+if (con_np24) { # lengua cooficial x 18-24, como en 11 (completo/lengua_joven.R)
+  # solo `territorio`: 00_partidos.R define también rec_lv y otros nombres que no hay que pisar
+  territorio <- local({ source(file.path(dir_proy, "00_partidos.R"), local = TRUE); territorio })
+  source(file.path(dir_proy, "completo", "lengua_joven.R"))
+  lpj_post <- lengua_joven(post$ccaa, post$edad)
+  stopifnot(length(lpj_post) == nrow(post), sum(lpj_post) > 0)
+}
 n_tot <- dim(g("alpha"))[1]
 sel <- round(seq(1, n_tot, length.out = nd))
 V <- lapply(vars_voto, function(k) {
@@ -124,7 +229,7 @@ softmax_filas <- function(e) {
 
 # ---- 3. Draws de la participación (Stan, (II)), adelgazados a nd ---------------
 
-ap <- readRDS(file.path(dir_datos, "fit_separado_nuts_part.rds"))$fit
+ap <- readRDS(file.path(dir_datos, paste0("fit_separado_nuts_part", suf_mn, if (con_lr) "_lr", ".rds")))$fit
 dp <- as_draws_matrix(ap$draws(c("alpha_t", "b_mujer_t", "a_mes_t", "a_edad_t",
                                  "a_edu_t", "a_rec_t", "a_ccaa_t", "a_prov_t", "delta")))
 dp <- dp[round(seq(1, nrow(dp), length.out = nd)), ]
@@ -164,9 +269,15 @@ for (d in seq_len(nd)) {
   fila <- function(a, i) a[d, i, , drop = TRUE]
   eta <- matrix(V$alpha[d, ], P, J, byrow = TRUE) +
     outer(mujer, V$b_mujer[d, ]) +
-    matrix(V$a_mes[d, mes_post, ], P, J, byrow = TRUE) +
+    matrix(V$a_mes[d, mes_post_voto, ], P, J, byrow = TRUE) +
     fila(V$a_edad, i_edad) + fila(V$a_edu, i_edu) + fila(V$a_rec, i_rec) +
     fila(V$a_ccaa, i_ccaa) + fila(V$a_prov, i_prov) + casa_media[i_rec, ] + log_mask
+  if (!is.null(V$a_ccaa_joven)) eta <- eta + joven * fila(V$a_ccaa_joven, i_ccaa)
+  if (con_ct) eta <- eta + fila(V$a_ct, i_ct)
+  if (con_np && !con_gp) eta <- eta + V$b_ctx[d, 1] * ctx_post
+  if (con_gp) eta <- eta + sweep(ctx_post, 2, V$b_np[d, ], `*`)
+  if (con_gp) eta <- eta + sweep(ctx21_post, 2, V$b_gp[d, ], `*`)
+  if (con_np24) eta <- eta + outer(lpj_post, V$b_lp[d, ])
   dd <- matrix(V$b_dud[d, ], P, J, byrow = TRUE) + fila(V$a_dud_edad, i_edad) +
     fila(V$a_dud_rec, i_rec)
   p_s <- softmax_filas(eta)
@@ -213,7 +324,10 @@ cat("|delta base - delta de Stan| máx:", signif(max(abs(dif_delta)), 3), "\n")
 # calibró con la tabla anterior: difieren en ~1,4e-3 (logit; ~0,03 puntos de
 # participación). Volver a 1e-4 cuando se reajuste el modelo con la tabla
 # nueva (fase 2).
-stopifnot(max(abs(dif_delta)) < 5e-3)
+# Con semilla_mn la participación se ajustó con su tabla: vuelve a 1e-4.
+# Con IMPUTA_1820 la participación de los 18-20 es la de 21-24: el delta cambia a propósito
+# Con DONANTE_1820 distinto de 21-24 la tabla de los 18-20 cambia y el delta también, a propósito
+if (!imputa_1820 && !(con_lr && donante_1820 != "2124")) stopifnot(max(abs(dif_delta)) < if (es_mn) 1e-4 else 5e-3)
 
 # ---- 6. D'Hondt -----------------------------------------------------------------
 
@@ -227,6 +341,12 @@ dhondt <- function(v, escanos) {
 }
 umbral <- 0.03
 partidos_dh <- setdiff(voto_lv, c("OTROS", "BLANCO"))
+# 29-N (16 nov 2026): en Navarra, UPN y PP van juntos. Con VARIANTE=semilla_mn_np
+# sus votos se suman (en PP) antes del D'Hondt y la coalición cuenta en la derecha.
+# Lo publicado (sin variante) sigue con los dos por separado hasta revisarlo.
+navarra_junta <- variante %in% c("semilla_mn_np", "semilla_mn_gp", "semilla_mn_lr", "semilla_mn_lr_np24", "semilla_mn_lr_c24")
+i_nav <- which(as.integer(prov_ref$codigo_provincia) == 31)
+stopifnot(length(i_nav) == 1, "UPN" %in% partidos_dh)
 totales <- array(0L, c(length(metodos), ne, nd, length(partidos_dh)),
                  list(metodo = metodos, escenario = NULL, draw = NULL, partido = partidos_dh))
 for (k in seq_along(metodos)) {
@@ -234,6 +354,10 @@ for (k in seq_along(metodos)) {
     for (d in seq_len(nd)) {
       for (i in seq_len(nrow(prov_ref))) {
         v <- votos[k, e, d, i, ]
+        if (navarra_junta && i == i_nav) {
+          v["PP"] <- v["PP"] + v["UPN"]
+          v["UPN"] <- 0
+        }
         v <- v / sum(v) # voto válido con blancos
         v[v < umbral] <- 0
         v[c("OTROS", "BLANCO")] <- 0
@@ -243,6 +367,8 @@ for (k in seq_along(metodos)) {
   }
 }
 stopifnot(all(apply(totales, 1:3, sum) == 350))
+if (navarra_junta) stopifnot(all(totales[, , , "UPN"] == 0))
+cat("UPN y PP juntos en Navarra:", navarra_junta, "\n")
 
 # ---- 7. Resúmenes ---------------------------------------------------------------
 
@@ -265,7 +391,7 @@ for (k in seq_along(metodos)) {
       media = colMeans(tt), mediana = apply(tt, 2, median),
       q05 = apply(tt, 2, quantile, 0.05), q95 = apply(tt, 2, quantile, 0.95)
     )
-    der <- tt[, "PP"] + tt[, "VOX"]
+    der <- tt[, "PP"] + tt[, "VOX"] + if (navarra_junta) tt[, "UPN"] else 0 # con la coalición, UPN = 0
     res_may[[length(res_may) + 1]] <- tibble(
       metodo = metodos[k], participacion = etq_esc[e], part = escenarios[e],
       pp_vox_media = mean(der), pp_vox_q05 = quantile(der, 0.05),
