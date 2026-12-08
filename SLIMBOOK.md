@@ -77,11 +77,15 @@ Preparado el 8 dic 2026 desde el Mac.
 
 | Qué | Dónde está |
 |---|---|
-| Ajustes de los posts I-III (`mrp-multiencuesta/datos/*` grandes) | Release `mrp-multiencuesta-datos` |
-| `fit_voto_seg.rds` del post III | Release `mrp-multiencuesta-completo` |
-| Ajustes de `full-bayesian` (`fit_conjunto*`) | Releases `full-bayesian-29n` y `full-bayesian-29n-vivo` |
-| Ajustes y `post_celdas` de `track10/` y `pre1/` (~6,6 GB) | Se regeneran con `04_ajusta_*.R` y `05_post_escanos_*.R` |
-| `posterior_celdas_*` que no son `semilla_mn_lr_c24_numpyro`, CSV de cmdstan, `antes_semilla_*`, `draws_falsos_*` | Solo en el Mac |
+| `fit_separado_nuts_voto.rds` y `mod_brms_nuts.rds` (posts I-III) | Release `mrp-multiencuesta-datos` |
+| `fit_voto_seg.rds`, `posterior_celdas_80.rds` y `voto_seg_numpyro_draws_nuts.npz` (post III) | Release `mrp-multiencuesta-completo` |
+| `fit_conjunto*` de `full-bayesian` (sin `_sigma`) | Releases `full-bayesian-29n` y `full-bayesian-29n-vivo` |
+| `mod_mrp.rds` de `mrp-raking` | Release `mrp-raking-datos` |
+| Otros `posterior_celdas_*` (base, `gp`, `lr`) | Se regeneran con `completo/21_posterior_celdas.R` (~1 min); su ajuste va en el `.tar` o en una release |
+| Ajustes y `post_celdas` de `track10/` y `pre1/` (6,4 GB) | Se regeneran con `04_ajusta_*.R` y `05_post_escanos_*.R` (Stan NUTS) |
+| `post_celdas_casa_media_*` de los posts I-III, `.npz` de experimentos, `fit_conjunto_sigma`, `draws_falsos_*`, `sintrec/`, `mod_mrp` de `mrp-cis-octubre` (3,0 GB) | Solo en el Mac |
+
+Los ficheros de las dos filas de "Se regeneran" y los de las releases se han movido a la Papelera del Mac el 8 dic 2026.
 
 ## Diferencias con el Mac
 
