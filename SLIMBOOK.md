@@ -1,15 +1,27 @@
 # Seguir con el blog en el Slimbook (Linux)
 
-Preparado el 8 dic 2026 desde el Mac.
+Preparado desde el Mac el 8 dic 2026 y actualizado el 28 dic 2026.
 
 - El código está en la rama `slimbook` de GitHub.
-- Los datos y ajustes que no van en git están en `blog_quarto_datos_20261208.tar` (Google Drive, 4,5 GB).
+- Los datos que no van en git, el proyecto `MRP_article` y la configuración de Claude están en `migracion_slimbook_20261228.tar` (Google Drive, ~5 GB).
+- Este `.tar` sustituye a `blog_quarto_datos_20261208.tar`: tiene todo lo de aquel y más.
 - Los ajustes antiguos o que ya están en releases no van en el `.tar` (ver al final).
 
 ## Antes de empezar
 
 - R 4.6, Quarto 1.11, Python 3.12, `uv`, git y una cadena de compilación de C++ (`build-essential`).
-- Unos 10 GB libres en disco.
+- Para `sf` y los mapas: `libgdal-dev libgeos-dev libproj-dev libudunits2-dev`.
+- Unos 12 GB libres en disco.
+
+## Contenido del `.tar`
+
+| Carpeta | Qué es | Dónde va |
+|---|---|---|
+| `blog_quarto/` | Datos y ajustes fuera de git (incluye `descargas/`, `.Rprofile`, `renv/activate.R`) | Encima del clon, en `~/proyectos/blog_quarto` |
+| `MRP_article/` | El artículo completo (no es repo git) | `~/proyectos/MRP_article` |
+| `claude/AGENTS.md`, `claude/CLAUDE.md` | Reglas globales de Claude Code | `~/.claude/` |
+| `claude/skills/` | 22 skills personales (sin las de ClickHouse ni Idealista) | `~/.claude/skills/` |
+| `claude/projects/*_memory/` | Memoria de Claude del blog y de `MRP_article` | `~/.claude/projects/<carpeta>/memory/` |
 
 ## Pasos
 
@@ -21,7 +33,7 @@ Preparado el 8 dic 2026 desde el Mac.
    cd blog_quarto && git switch slimbook
    ```
 
-2. Descarga `blog_quarto_datos_20261208.tar` y `SHA256SUMS` de drive.google.com a `~/Descargas`.
+2. Descarga `migracion_slimbook_20261228.tar` y `SHA256SUMS` de drive.google.com a `~/Descargas`.
 
 3. Comprueba la descarga:
 
@@ -29,24 +41,22 @@ Preparado el 8 dic 2026 desde el Mac.
    cd ~/Descargas && sha256sum -c SHA256SUMS
    ```
 
-4. Extrae los datos dentro del repo:
+4. Extrae todo en `~/proyectos` (crea `MRP_article/` y rellena `blog_quarto/`):
 
    ```bash
-   tar -xf ~/Descargas/blog_quarto_datos_20261208.tar -C ~/proyectos/blog_quarto
+   tar -xf ~/Descargas/migracion_slimbook_20261228.tar -C ~/proyectos
    ```
 
-   El `.tar` trae también `.Rprofile` y `renv/activate.R`, que no están en git.
-
-5. Instala los paquetes de R:
+5. Instala los paquetes de R (`renv.lock` registra 250 paquetes):
 
    ```bash
    cd ~/proyectos/blog_quarto && Rscript -e 'renv::restore()'
    ```
 
-6. Instala CmdStan (los ejecutables de Stan del Mac no sirven en Linux; se recompilan solos):
+6. Instala CmdStan 2.40.0, la misma versión que en el Mac. Los ejecutables de Stan se recompilan solos:
 
    ```bash
-   Rscript -e 'cmdstanr::install_cmdstan()'
+   Rscript -e 'cmdstanr::install_cmdstan(version = "2.40.0")'
    ```
 
 7. Crea el entorno de NumPyro con el mismo nombre que en el Mac. Los scripts lo buscan en `~/.virtualenvs/r-mrp-numpyro`:
@@ -56,19 +66,26 @@ Preparado el 8 dic 2026 desde el Mac.
    uv pip install --python ~/.virtualenvs/r-mrp-numpyro/bin/python -r 2026/11/requirements-numpyro.txt
    ```
 
-8. Copia la memoria de Claude Code. El nombre de la carpeta sale de la ruta del repo:
+8. Copia la configuración de Claude Code:
 
    ```bash
-   D=~/.claude/projects/$(echo ~/proyectos/blog_quarto | tr '/_' '--')
-   mkdir -p "$D" && mv ~/proyectos/blog_quarto/claude/memory "$D/"
-   mv ~/proyectos/blog_quarto/claude/AGENTS.md ~/.claude/AGENTS.md
+   C=~/proyectos/claude
+   mkdir -p ~/.claude/skills
+   cp $C/AGENTS.md $C/CLAUDE.md ~/.claude/
+   cp -R $C/skills/* ~/.claude/skills/
+   for p in blog_quarto MRP_article; do
+     D=~/.claude/projects/$(echo ~/proyectos/$p | tr '/_' '--')
+     mkdir -p "$D" && cp -R $C/projects/${p}_memory "$D/memory"
+   done
+   rm -rf $C
    ```
 
-   Comprueba el nombre exacto de la carpeta abriendo `claude` una vez en el repo y mirando `~/.claude/projects/`.
+   Comprueba el nombre exacto de las carpetas abriendo `claude` una vez en cada proyecto y mirando `~/.claude/projects/`.
 
 9. Prueba que todo carga:
 
    ```bash
+   cd ~/proyectos/blog_quarto
    Rscript -e 'x <- readRDS("2026/11/mrp-multiencuesta/completo/datos/posterior_celdas_70_semilla_mn_lr_c24_numpyro.rds"); print(class(x))'
    quarto render 2026/12/ajuste-voto-real/index.qmd
    ```
@@ -84,8 +101,7 @@ Preparado el 8 dic 2026 desde el Mac.
 | Otros `posterior_celdas_*` (base, `gp`, `lr`) | Se regeneran con `completo/21_posterior_celdas.R` (~1 min); su ajuste va en el `.tar` o en una release |
 | Ajustes y `post_celdas` de `track10/` y `pre1/` (6,4 GB) | Se regeneran con `04_ajusta_*.R` y `05_post_escanos_*.R` (Stan NUTS) |
 | `post_celdas_casa_media_*` de los posts I-III, `.npz` de experimentos, `fit_conjunto_sigma`, `draws_falsos_*`, `sintrec/`, `mod_mrp` de `mrp-cis-octubre` (3,0 GB) | Solo en el Mac |
-
-Los ficheros de las dos filas de "Se regeneran" y los de las releases se han movido a la Papelera del Mac el 8 dic 2026.
+| Scripts de `lphom` del 8 dic | Perdidos (estaban en un scratchpad temporal); `lphom` sí está en `renv.lock` |
 
 ## Diferencias con el Mac
 
