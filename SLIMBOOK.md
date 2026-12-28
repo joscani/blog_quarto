@@ -33,12 +33,12 @@ Preparado desde el Mac el 8 dic 2026 y actualizado el 28 dic 2026.
    cd blog_quarto && git switch slimbook
    ```
 
-2. Descarga `migracion_slimbook_20261228.tar` y `SHA256SUMS` de drive.google.com a `~/Descargas`.
+2. Descarga `migracion_slimbook_20261228.tar` y `SHA256SUMS_20261228` de la cuenta canadasreche@r-es.org de Google Drive a `~/Descargas`.
 
 3. Comprueba la descarga:
 
    ```bash
-   cd ~/Descargas && sha256sum -c SHA256SUMS
+   cd ~/Descargas && sha256sum -c SHA256SUMS_20261228
    ```
 
 4. Extrae todo en `~/proyectos` (crea `MRP_article/` y rellena `blog_quarto/`):
