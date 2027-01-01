@@ -10,7 +10,368 @@
 <atom:link href="https://muestrear-no-es-pecado.es/blog.xml" rel="self" type="application/rss+xml"/>
 <description>Estadística, ciencia de datos, big data, cosas varias</description>
 <generator>quarto-1.11.10</generator>
-<lastBuildDate>Wed, 30 Dec 2026 23:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 31 Dec 2026 23:00:00 GMT</lastBuildDate>
+<item>
+  <title>Cachitos 2026. Primera parte</title>
+  <dc:creator>José Luis Cañadas Reche</dc:creator>
+  <link>https://muestrear-no-es-pecado.es/2027/01/nochevieja-cachitos-2026/cachitos_2026_primera_parte.html</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>Como todos los años, toca hacer el análisis de los rótulos de <em>Nochevieja a Cachitos</em>, y lo primero es sacarlos.</p>
+<p>Este año hay una novedad. Le pedí a Claude que se mojara antes de las uvas y dejamos publicada <a href="../../../2026/12/cachitos-2026-prediccion/index.html">una predicción</a> de cuántos rótulos le iban a caer a cada político. Para ver si acierta hay que contar igual que siempre, así que la extracción es la de otros años, un fotograma de cada 200, el mismo recorte y el mismo OCR.</p>
+<p>Este post es casi idéntico al del <a href="../../../2026/nochevieja-cachitos-2025/cachitos_2025_primera_parte.html">año pasado</a>. Lo que cambia es cómo me bajo el vídeo, que ahora es más fácil.</p>
+<section id="requisitos" class="level2">
+<h2 class="anchored" data-anchor-id="requisitos">Requisitos</h2>
+<ul>
+<li>Un sistema operativo GNU/Linux. En mi caso Omarchy, una distro basada en Arch.</li>
+<li><code>yt-dlp</code> para bajar el vídeo de RTVE Play.</li>
+<li><code>mplayer</code> para sacar uno de cada 200 fotogramas.</li>
+<li><code>imagemagick</code> para achicar los fotogramas, recortar la zona del rótulo y ponerla en negativo.</li>
+<li><code>parallel</code> para usar varios hilos del ordenador a la vez.</li>
+<li><code>tesseract</code>, con el idioma español, para pasar de imagen a texto.</li>
+</ul>
+</section>
+<section id="bajar-el-vídeo" class="level2">
+<h2 class="anchored" data-anchor-id="bajar-el-vídeo">Bajar el vídeo</h2>
+<p>Otros años usaba un plugin del navegador para pillar el <code>m3u8</code> del vídeo. Pues no hacía falta, con <code>yt-dlp</code> le das la dirección de la página de RTVE Play y listo.</p>
+<p>Ojo, que casi todos los años el programa se llama igual, “Nochevieja a cachitos”. Lo que distingue a cada uno es el número del final de la dirección. El de 2026 es el 17379654.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">cd</span> ~/proyecto_cachitos/video</span>
+<span id="cb1-2"></span>
+<span id="cb1-3"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">yt-dlp</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-N</span> 8 <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-f</span> hls-4995 <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--remux-video</span> mkv <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-o</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"2026_cachitos.%(ext)s"</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">\</span></span>
+<span id="cb1-4">  <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"https://www.rtve.es/play/videos/cachitos-de-hierro-y-cromo/nochevieja-cachitos-2026/17379654/"</span></span></code></pre></div></div>
+<p><code>-f hls-4995</code> es la versión a 1920x1080 y <code>-N 8</code> baja ocho trozos a la vez. Son 6,9 GB y 3 horas y 16 minutos de programa.</p>
+</section>
+<section id="el-script" class="level2">
+<h2 class="anchored" data-anchor-id="el-script">El script</h2>
+<p>Está todo en <a href="extract_subtitles.sh"><code>extract_subtitles.sh</code></a> y se ejecuta con <code>./extract_subtitles.sh 2026</code>. Vamos por partes.</p>
+<section id="extracción-de-fotogramas" class="level3">
+<h3 class="anchored" data-anchor-id="extracción-de-fotogramas">Extracción de fotogramas</h3>
+<p><code>mplayer</code> reproduce el vídeo sin sonido y a toda velocidad, y guarda en jpg una imagen cada 200 fotogramas. Como el vídeo va a 25 fotogramas por segundo, sale una imagen cada 8 segundos.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">mplayer</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-vf</span> framestep=200 <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-framedrop</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-nosound</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-lavdopts</span> threads=8 <span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">$video_file</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">\</span></span>
+<span id="cb2-2">  <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-speed</span> 100 <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-vo</span> jpeg:outdir=<span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">${ANNO}</span>_jpg</span></code></pre></div></div>
+</section>
+<section id="recorte-de-la-zona-del-rótulo" class="level3">
+<h3 class="anchored" data-anchor-id="recorte-de-la-zona-del-rótulo">Recorte de la zona del rótulo</h3>
+<p>Primero achico las imágenes y luego recorto el cacho donde salen los rótulos. Las coordenadas son las de siempre, que en su día saqué por prueba y error.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">find</span> . <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-name</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'*.jpg'</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">parallel</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-j</span> 8 mogrify <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-resize</span> 642x480 {}</span>
+<span id="cb3-2"></span>
+<span id="cb3-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">find</span> . <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-name</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'*.jpg'</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">parallel</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-j</span> 8 convert {} <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-crop</span> 460x50+90+285 +repage <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-compress</span> none <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-depth</span> 8 {}.subtitulo.tif</span></code></pre></div></div>
+<p>Y lo pongo en negativo, que al OCR le va mejor con letras oscuras sobre fondo claro.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">find</span> . <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-name</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'*.tif'</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">parallel</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-j</span> 8 convert {} <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-negate</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-fx</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"'.8*r+.8*g+0*b'"</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-compress</span> none <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-depth</span> 8 {}</span></code></pre></div></div>
+</section>
+<section id="reconocimiento-óptico-de-caracteres" class="level3">
+<h3 class="anchored" data-anchor-id="reconocimiento-óptico-de-caracteres">Reconocimiento óptico de caracteres</h3>
+<p><code>tesseract</code> lee cada recorte y deja un fichero de texto. Los que tienen menos de 10 bytes los borro, porque ahí no había rótulo.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">find</span> . <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-name</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'*.tif'</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">parallel</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-j</span> 8 tesseract <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-l</span> spa {} {}</span>
+<span id="cb5-2"></span>
+<span id="cb5-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">mkdir</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-p</span> <span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">$txt_dir</span></span>
+<span id="cb5-4"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">mv</span> <span class="pp" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">*</span>.txt <span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">$txt_dir</span></span>
+<span id="cb5-5"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">find</span> <span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">$txt_dir</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-name</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'*.txt'</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-size</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-10c</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-delete</span></span></code></pre></div></div>
+</section>
+</section>
+<section id="un-ejemplo" class="level2">
+<h2 class="anchored" data-anchor-id="un-ejemplo">Un ejemplo</h2>
+<p>Este es el fotograma 1278, ya achicado.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://muestrear-no-es-pecado.es/2027/01/nochevieja-cachitos-2026/00001278.jpg" class="img-fluid figure-img" alt="Actuación con fuegos artificiales y un rótulo que compara a los eurofans con el PSOE"></p>
+<figcaption>Fotograma 1278</figcaption>
+</figure>
+</div>
+<p>Este es el recorte en negativo que se le pasa al OCR.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://muestrear-no-es-pecado.es/2027/01/nochevieja-cachitos-2026/00001278_subtitulo.png" class="img-fluid figure-img" alt="El rótulo recortado, con letras oscuras sobre fondo claro"></p>
+<figcaption>Recorte en negativo</figcaption>
+</figure>
+</div>
+<p>Y esto es lo que lee <code>tesseract</code>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">cat</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">readLines</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"00001278.txt"</span>), <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">sep =</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">\n</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb6-2"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt; Por esta actuación, los eurofans son como el PSOE:</span></span>
+<span id="cb6-3"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt; llevan años repitiendo lo que nos admiran en Europa.</span></span></code></pre></div></div>
+</div>
+</section>
+<section id="los-rótulos-para-quien-los-quiera" class="level2">
+<h2 class="anchored" data-anchor-id="los-rótulos-para-quien-los-quiera">Los rótulos, para quien los quiera</h2>
+<p>De los 1472 fotogramas han salido 793 ficheros con algo de texto. Los he juntado y les he pasado la misma limpieza del año pasado: fuera los de 30 caracteres o menos, y fuera los que son casi iguales que el anterior, porque un rótulo que dura más de 8 segundos sale en dos fotogramas seguidos. El código está en <a href="limpiar_rotulos.R"><code>limpiar_rotulos.R</code></a>.</p>
+<p>El resultado es un csv que os podéis bajar: <a href="2026_txt_unido.csv"><code>2026_txt_unido.csv</code></a>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">library</span>(tidyverse)</span>
+<span id="cb7-2"></span>
+<span id="cb7-3">rotulos <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">read_csv</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"2026_txt_unido.csv"</span>)</span>
+<span id="cb7-4"></span>
+<span id="cb7-5"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">nrow</span>(rotulos)</span>
+<span id="cb7-6"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt; [1] 675</span></span>
+<span id="cb7-7"></span>
+<span id="cb7-8">rotulos <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb7-9">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">select</span>(n_fichero, texto)</span>
+<span id="cb7-10"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt; # A tibble: 675 × 2</span></span>
+<span id="cb7-11"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;    n_fichero                      texto                                         </span></span>
+<span id="cb7-12"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;    &lt;chr&gt;                          &lt;chr&gt;                                         </span></span>
+<span id="cb7-13"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  1 00000017.jpg.subtitulo.tif.txt ave cachiteros los que van a morir os saludan </span></span>
+<span id="cb7-14"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  2 00000018.jpg.subtitulo.tif.txt apunten y fuego las únicas instrucciones que …</span></span>
+<span id="cb7-15"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  3 00000019.jpg.subtitulo.tif.txt los únicos elegantes de la noche podéis aflej…</span></span>
+<span id="cb7-16"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  4 00000020.jpg.subtitulo.tif.txt a los que quieren entrar en rtve con lanzalla…</span></span>
+<span id="cb7-17"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  5 00000021.jpg.subtitulo.tif.txt los sirex fuego la última moda 1969           </span></span>
+<span id="cb7-18"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  6 00000022.jpg.subtitulo.tif.txt antes de que los bomberos sufriesen recortes …</span></span>
+<span id="cb7-19"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  7 00000024.jpg.subtitulo.tif.txt peret es preferible reír que llorar 560 grado…</span></span>
+<span id="cb7-20"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  8 00000025.jpg.subtitulo.tif.txt es preferible reír que llorar la línea editor…</span></span>
+<span id="cb7-21"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt;  9 00000030.jpg.subtitulo.tif.txt no me compadezcas porque asumo la derrota eso…</span></span>
+<span id="cb7-22"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt; 10 00000031.jpg.subtitulo.tif.txt ventajas de que el mundo acabe hoy te ahorras…</span></span>
+<span id="cb7-23"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">#&gt; # ℹ 665 more rows</span></span></code></pre></div></div>
+</div>
+<p>No está perfecto. Se cuelan títulos de canciones largos y el OCR se equivoca de vez en cuando, pero para jugar un rato vale.</p>
+<p>Aquí se puede buscar. El número del fichero es el del fotograma, y si lo multiplicas por 8 tienes, más o menos, el segundo del programa en el que sale.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1">rotulos <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb8-2">  <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">select</span>(n_fichero, texto) <span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">|&gt;</span></span>
+<span id="cb8-3">  DT<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">::</span><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">datatable</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">options =</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">list</span>(<span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">scrollX =</span> <span class="cn" style="color: #8f5902;
+background-color: null;
+font-style: inherit;">TRUE</span>))</span></code></pre></div></div>
+<div class="cell-output-display">
+<div class="datatables html-widget html-fill-item" id="htmlwidget-1e8ab8e75f1c99a84f87" style="width:100%;height:auto;"></div>
+<script type="application/json" data-for="htmlwidget-1e8ab8e75f1c99a84f87">{"x":{"filter":"none","vertical":false,"data":[["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","51","52","53","54","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69","70","71","72","73","74","75","76","77","78","79","80","81","82","83","84","85","86","87","88","89","90","91","92","93","94","95","96","97","98","99","100","101","102","103","104","105","106","107","108","109","110","111","112","113","114","115","116","117","118","119","120","121","122","123","124","125","126","127","128","129","130","131","132","133","134","135","136","137","138","139","140","141","142","143","144","145","146","147","148","149","150","151","152","153","154","155","156","157","158","159","160","161","162","163","164","165","166","167","168","169","170","171","172","173","174","175","176","177","178","179","180","181","182","183","184","185","186","187","188","189","190","191","192","193","194","195","196","197","198","199","200","201","202","203","204","205","206","207","208","209","210","211","212","213","214","215","216","217","218","219","220","221","222","223","224","225","226","227","228","229","230","231","232","233","234","235","236","237","238","239","240","241","242","243","244","245","246","247","248","249","250","251","252","253","254","255","256","257","258","259","260","261","262","263","264","265","266","267","268","269","270","271","272","273","274","275","276","277","278","279","280","281","282","283","284","285","286","287","288","289","290","291","292","293","294","295","296","297","298","299","300","301","302","303","304","305","306","307","308","309","310","311","312","313","314","315","316","317","318","319","320","321","322","323","324","325","326","327","328","329","330","331","332","333","334","335","336","337","338","339","340","341","342","343","344","345","346","347","348","349","350","351","352","353","354","355","356","357","358","359","360","361","362","363","364","365","366","367","368","369","370","371","372","373","374","375","376","377","378","379","380","381","382","383","384","385","386","387","388","389","390","391","392","393","394","395","396","397","398","399","400","401","402","403","404","405","406","407","408","409","410","411","412","413","414","415","416","417","418","419","420","421","422","423","424","425","426","427","428","429","430","431","432","433","434","435","436","437","438","439","440","441","442","443","444","445","446","447","448","449","450","451","452","453","454","455","456","457","458","459","460","461","462","463","464","465","466","467","468","469","470","471","472","473","474","475","476","477","478","479","480","481","482","483","484","485","486","487","488","489","490","491","492","493","494","495","496","497","498","499","500","501","502","503","504","505","506","507","508","509","510","511","512","513","514","515","516","517","518","519","520","521","522","523","524","525","526","527","528","529","530","531","532","533","534","535","536","537","538","539","540","541","542","543","544","545","546","547","548","549","550","551","552","553","554","555","556","557","558","559","560","561","562","563","564","565","566","567","568","569","570","571","572","573","574","575","576","577","578","579","580","581","582","583","584","585","586","587","588","589","590","591","592","593","594","595","596","597","598","599","600","601","602","603","604","605","606","607","608","609","610","611","612","613","614","615","616","617","618","619","620","621","622","623","624","625","626","627","628","629","630","631","632","633","634","635","636","637","638","639","640","641","642","643","644","645","646","647","648","649","650","651","652","653","654","655","656","657","658","659","660","661","662","663","664","665","666","667","668","669","670","671","672","673","674","675"],["00000017.jpg.subtitulo.tif.txt","00000018.jpg.subtitulo.tif.txt","00000019.jpg.subtitulo.tif.txt","00000020.jpg.subtitulo.tif.txt","00000021.jpg.subtitulo.tif.txt","00000022.jpg.subtitulo.tif.txt","00000024.jpg.subtitulo.tif.txt","00000025.jpg.subtitulo.tif.txt","00000030.jpg.subtitulo.tif.txt","00000031.jpg.subtitulo.tif.txt","00000032.jpg.subtitulo.tif.txt","00000036.jpg.subtitulo.tif.txt","00000038.jpg.subtitulo.tif.txt","00000039.jpg.subtitulo.tif.txt","00000044.jpg.subtitulo.tif.txt","00000045.jpg.subtitulo.tif.txt","00000046.jpg.subtitulo.tif.txt","00000049.jpg.subtitulo.tif.txt","00000050.jpg.subtitulo.tif.txt","00000052.jpg.subtitulo.tif.txt","00000057.jpg.subtitulo.tif.txt","00000058.jpg.subtitulo.tif.txt","00000059.jpg.subtitulo.tif.txt","00000063.jpg.subtitulo.tif.txt","00000064.jpg.subtitulo.tif.txt","00000065.jpg.subtitulo.tif.txt","00000066.jpg.subtitulo.tif.txt","00000068.jpg.subtitulo.tif.txt","00000069.jpg.subtitulo.tif.txt","00000070.jpg.subtitulo.tif.txt","00000073.jpg.subtitulo.tif.txt","00000074.jpg.subtitulo.tif.txt","00000075.jpg.subtitulo.tif.txt","00000076.jpg.subtitulo.tif.txt","00000078.jpg.subtitulo.tif.txt","00000079.jpg.subtitulo.tif.txt","00000080.jpg.subtitulo.tif.txt","00000081.jpg.subtitulo.tif.txt","00000084.jpg.subtitulo.tif.txt","00000086.jpg.subtitulo.tif.txt","00000091.jpg.subtitulo.tif.txt","00000092.jpg.subtitulo.tif.txt","00000093.jpg.subtitulo.tif.txt","00000096.jpg.subtitulo.tif.txt","00000097.jpg.subtitulo.tif.txt","00000098.jpg.subtitulo.tif.txt","00000100.jpg.subtitulo.tif.txt","00000101.jpg.subtitulo.tif.txt","00000102.jpg.subtitulo.tif.txt","00000106.jpg.subtitulo.tif.txt","00000107.jpg.subtitulo.tif.txt","00000109.jpg.subtitulo.tif.txt","00000111.jpg.subtitulo.tif.txt","00000112.jpg.subtitulo.tif.txt","00000113.jpg.subtitulo.tif.txt","00000115.jpg.subtitulo.tif.txt","00000116.jpg.subtitulo.tif.txt","00000117.jpg.subtitulo.tif.txt","00000120.jpg.subtitulo.tif.txt","00000122.jpg.subtitulo.tif.txt","00000123.jpg.subtitulo.tif.txt","00000126.jpg.subtitulo.tif.txt","00000128.jpg.subtitulo.tif.txt","00000130.jpg.subtitulo.tif.txt","00000132.jpg.subtitulo.tif.txt","00000133.jpg.subtitulo.tif.txt","00000137.jpg.subtitulo.tif.txt","00000139.jpg.subtitulo.tif.txt","00000142.jpg.subtitulo.tif.txt","00000143.jpg.subtitulo.tif.txt","00000144.jpg.subtitulo.tif.txt","00000147.jpg.subtitulo.tif.txt","00000148.jpg.subtitulo.tif.txt","00000149.jpg.subtitulo.tif.txt","00000151.jpg.subtitulo.tif.txt","00000152.jpg.subtitulo.tif.txt","00000157.jpg.subtitulo.tif.txt","00000158.jpg.subtitulo.tif.txt","00000159.jpg.subtitulo.tif.txt","00000162.jpg.subtitulo.tif.txt","00000163.jpg.subtitulo.tif.txt","00000164.jpg.subtitulo.tif.txt","00000167.jpg.subtitulo.tif.txt","00000168.jpg.subtitulo.tif.txt","00000169.jpg.subtitulo.tif.txt","00000173.jpg.subtitulo.tif.txt","00000174.jpg.subtitulo.tif.txt","00000177.jpg.subtitulo.tif.txt","00000178.jpg.subtitulo.tif.txt","00000182.jpg.subtitulo.tif.txt","00000183.jpg.subtitulo.tif.txt","00000184.jpg.subtitulo.tif.txt","00000187.jpg.subtitulo.tif.txt","00000188.jpg.subtitulo.tif.txt","00000189.jpg.subtitulo.tif.txt","00000190.jpg.subtitulo.tif.txt","00000197.jpg.subtitulo.tif.txt","00000198.jpg.subtitulo.tif.txt","00000199.jpg.subtitulo.tif.txt","00000203.jpg.subtitulo.tif.txt","00000205.jpg.subtitulo.tif.txt","00000209.jpg.subtitulo.tif.txt","00000212.jpg.subtitulo.tif.txt","00000213.jpg.subtitulo.tif.txt","00000214.jpg.subtitulo.tif.txt","00000218.jpg.subtitulo.tif.txt","00000219.jpg.subtitulo.tif.txt","00000223.jpg.subtitulo.tif.txt","00000224.jpg.subtitulo.tif.txt","00000225.jpg.subtitulo.tif.txt","00000226.jpg.subtitulo.tif.txt","00000232.jpg.subtitulo.tif.txt","00000233.jpg.subtitulo.tif.txt","00000234.jpg.subtitulo.tif.txt","00000239.jpg.subtitulo.tif.txt","00000240.jpg.subtitulo.tif.txt","00000241.jpg.subtitulo.tif.txt","00000246.jpg.subtitulo.tif.txt","00000247.jpg.subtitulo.tif.txt","00000249.jpg.subtitulo.tif.txt","00000264.jpg.subtitulo.tif.txt","00000265.jpg.subtitulo.tif.txt","00000271.jpg.subtitulo.tif.txt","00000275.jpg.subtitulo.tif.txt","00000277.jpg.subtitulo.tif.txt","00000278.jpg.subtitulo.tif.txt","00000281.jpg.subtitulo.tif.txt","00000282.jpg.subtitulo.tif.txt","00000286.jpg.subtitulo.tif.txt","00000287.jpg.subtitulo.tif.txt","00000288.jpg.subtitulo.tif.txt","00000292.jpg.subtitulo.tif.txt","00000293.jpg.subtitulo.tif.txt","00000294.jpg.subtitulo.tif.txt","00000295.jpg.subtitulo.tif.txt","00000296.jpg.subtitulo.tif.txt","00000297.jpg.subtitulo.tif.txt","00000299.jpg.subtitulo.tif.txt","00000303.jpg.subtitulo.tif.txt","00000305.jpg.subtitulo.tif.txt","00000306.jpg.subtitulo.tif.txt","00000307.jpg.subtitulo.tif.txt","00000308.jpg.subtitulo.tif.txt","00000312.jpg.subtitulo.tif.txt","00000313.jpg.subtitulo.tif.txt","00000314.jpg.subtitulo.tif.txt","00000316.jpg.subtitulo.tif.txt","00000317.jpg.subtitulo.tif.txt","00000318.jpg.subtitulo.tif.txt","00000323.jpg.subtitulo.tif.txt","00000324.jpg.subtitulo.tif.txt","00000325.jpg.subtitulo.tif.txt","00000328.jpg.subtitulo.tif.txt","00000330.jpg.subtitulo.tif.txt","00000332.jpg.subtitulo.tif.txt","00000333.jpg.subtitulo.tif.txt","00000334.jpg.subtitulo.tif.txt","00000335.jpg.subtitulo.tif.txt","00000338.jpg.subtitulo.tif.txt","00000339.jpg.subtitulo.tif.txt","00000340.jpg.subtitulo.tif.txt","00000341.jpg.subtitulo.tif.txt","00000345.jpg.subtitulo.tif.txt","00000346.jpg.subtitulo.tif.txt","00000347.jpg.subtitulo.tif.txt","00000350.jpg.subtitulo.tif.txt","00000351.jpg.subtitulo.tif.txt","00000352.jpg.subtitulo.tif.txt","00000355.jpg.subtitulo.tif.txt","00000356.jpg.subtitulo.tif.txt","00000357.jpg.subtitulo.tif.txt","00000360.jpg.subtitulo.tif.txt","00000361.jpg.subtitulo.tif.txt","00000362.jpg.subtitulo.tif.txt","00000365.jpg.subtitulo.tif.txt","00000366.jpg.subtitulo.tif.txt","00000367.jpg.subtitulo.tif.txt","00000368.jpg.subtitulo.tif.txt","00000369.jpg.subtitulo.tif.txt","00000370.jpg.subtitulo.tif.txt","00000372.jpg.subtitulo.tif.txt","00000373.jpg.subtitulo.tif.txt","00000376.jpg.subtitulo.tif.txt","00000377.jpg.subtitulo.tif.txt","00000384.jpg.subtitulo.tif.txt","00000388.jpg.subtitulo.tif.txt","00000389.jpg.subtitulo.tif.txt","00000390.jpg.subtitulo.tif.txt","00000391.jpg.subtitulo.tif.txt","00000394.jpg.subtitulo.tif.txt","00000396.jpg.subtitulo.tif.txt","00000397.jpg.subtitulo.tif.txt","00000405.jpg.subtitulo.tif.txt","00000406.jpg.subtitulo.tif.txt","00000408.jpg.subtitulo.tif.txt","00000409.jpg.subtitulo.tif.txt","00000410.jpg.subtitulo.tif.txt","00000411.jpg.subtitulo.tif.txt","00000416.jpg.subtitulo.tif.txt","00000417.jpg.subtitulo.tif.txt","00000418.jpg.subtitulo.tif.txt","00000422.jpg.subtitulo.tif.txt","00000423.jpg.subtitulo.tif.txt","00000424.jpg.subtitulo.tif.txt","00000425.jpg.subtitulo.tif.txt","00000429.jpg.subtitulo.tif.txt","00000432.jpg.subtitulo.tif.txt","00000433.jpg.subtitulo.tif.txt","00000434.jpg.subtitulo.tif.txt","00000441.jpg.subtitulo.tif.txt","00000442.jpg.subtitulo.tif.txt","00000443.jpg.subtitulo.tif.txt","00000447.jpg.subtitulo.tif.txt","00000448.jpg.subtitulo.tif.txt","00000456.jpg.subtitulo.tif.txt","00000459.jpg.subtitulo.tif.txt","00000461.jpg.subtitulo.tif.txt","00000464.jpg.subtitulo.tif.txt","00000465.jpg.subtitulo.tif.txt","00000478.jpg.subtitulo.tif.txt","00000479.jpg.subtitulo.tif.txt","00000480.jpg.subtitulo.tif.txt","00000481.jpg.subtitulo.tif.txt","00000486.jpg.subtitulo.tif.txt","00000488.jpg.subtitulo.tif.txt","00000489.jpg.subtitulo.tif.txt","00000491.jpg.subtitulo.tif.txt","00000492.jpg.subtitulo.tif.txt","00000493.jpg.subtitulo.tif.txt","00000494.jpg.subtitulo.tif.txt","00000498.jpg.subtitulo.tif.txt","00000499.jpg.subtitulo.tif.txt","00000500.jpg.subtitulo.tif.txt","00000502.jpg.subtitulo.tif.txt","00000504.jpg.subtitulo.tif.txt","00000505.jpg.subtitulo.tif.txt","00000506.jpg.subtitulo.tif.txt","00000507.jpg.subtitulo.tif.txt","00000513.jpg.subtitulo.tif.txt","00000514.jpg.subtitulo.tif.txt","00000515.jpg.subtitulo.tif.txt","00000516.jpg.subtitulo.tif.txt","00000520.jpg.subtitulo.tif.txt","00000521.jpg.subtitulo.tif.txt","00000524.jpg.subtitulo.tif.txt","00000525.jpg.subtitulo.tif.txt","00000526.jpg.subtitulo.tif.txt","00000528.jpg.subtitulo.tif.txt","00000531.jpg.subtitulo.tif.txt","00000532.jpg.subtitulo.tif.txt","00000533.jpg.subtitulo.tif.txt","00000534.jpg.subtitulo.tif.txt","00000538.jpg.subtitulo.tif.txt","00000539.jpg.subtitulo.tif.txt","00000543.jpg.subtitulo.tif.txt","00000544.jpg.subtitulo.tif.txt","00000545.jpg.subtitulo.tif.txt","00000549.jpg.subtitulo.tif.txt","00000550.jpg.subtitulo.tif.txt","00000551.jpg.subtitulo.tif.txt","00000555.jpg.subtitulo.tif.txt","00000558.jpg.subtitulo.tif.txt","00000559.jpg.subtitulo.tif.txt","00000563.jpg.subtitulo.tif.txt","00000564.jpg.subtitulo.tif.txt","00000565.jpg.subtitulo.tif.txt","00000569.jpg.subtitulo.tif.txt","00000570.jpg.subtitulo.tif.txt","00000571.jpg.subtitulo.tif.txt","00000572.jpg.subtitulo.tif.txt","00000580.jpg.subtitulo.tif.txt","00000581.jpg.subtitulo.tif.txt","00000582.jpg.subtitulo.tif.txt","00000583.jpg.subtitulo.tif.txt","00000587.jpg.subtitulo.tif.txt","00000588.jpg.subtitulo.tif.txt","00000589.jpg.subtitulo.tif.txt","00000590.jpg.subtitulo.tif.txt","00000594.jpg.subtitulo.tif.txt","00000595.jpg.subtitulo.tif.txt","00000596.jpg.subtitulo.tif.txt","00000597.jpg.subtitulo.tif.txt","00000599.jpg.subtitulo.tif.txt","00000600.jpg.subtitulo.tif.txt","00000601.jpg.subtitulo.tif.txt","00000602.jpg.subtitulo.tif.txt","00000608.jpg.subtitulo.tif.txt","00000609.jpg.subtitulo.tif.txt","00000610.jpg.subtitulo.tif.txt","00000611.jpg.subtitulo.tif.txt","00000615.jpg.subtitulo.tif.txt","00000616.jpg.subtitulo.tif.txt","00000623.jpg.subtitulo.tif.txt","00000624.jpg.subtitulo.tif.txt","00000625.jpg.subtitulo.tif.txt","00000633.jpg.subtitulo.tif.txt","00000634.jpg.subtitulo.tif.txt","00000635.jpg.subtitulo.tif.txt","00000637.jpg.subtitulo.tif.txt","00000638.jpg.subtitulo.tif.txt","00000639.jpg.subtitulo.tif.txt","00000640.jpg.subtitulo.tif.txt","00000642.jpg.subtitulo.tif.txt","00000644.jpg.subtitulo.tif.txt","00000645.jpg.subtitulo.tif.txt","00000651.jpg.subtitulo.tif.txt","00000653.jpg.subtitulo.tif.txt","00000656.jpg.subtitulo.tif.txt","00000657.jpg.subtitulo.tif.txt","00000658.jpg.subtitulo.tif.txt","00000663.jpg.subtitulo.tif.txt","00000664.jpg.subtitulo.tif.txt","00000665.jpg.subtitulo.tif.txt","00000672.jpg.subtitulo.tif.txt","00000673.jpg.subtitulo.tif.txt","00000674.jpg.subtitulo.tif.txt","00000678.jpg.subtitulo.tif.txt","00000679.jpg.subtitulo.tif.txt","00000680.jpg.subtitulo.tif.txt","00000681.jpg.subtitulo.tif.txt","00000683.jpg.subtitulo.tif.txt","00000684.jpg.subtitulo.tif.txt","00000685.jpg.subtitulo.tif.txt","00000688.jpg.subtitulo.tif.txt","00000689.jpg.subtitulo.tif.txt","00000691.jpg.subtitulo.tif.txt","00000695.jpg.subtitulo.tif.txt","00000696.jpg.subtitulo.tif.txt","00000697.jpg.subtitulo.tif.txt","00000698.jpg.subtitulo.tif.txt","00000699.jpg.subtitulo.tif.txt","00000700.jpg.subtitulo.tif.txt","00000701.jpg.subtitulo.tif.txt","00000702.jpg.subtitulo.tif.txt","00000704.jpg.subtitulo.tif.txt","00000705.jpg.subtitulo.tif.txt","00000706.jpg.subtitulo.tif.txt","00000710.jpg.subtitulo.tif.txt","00000711.jpg.subtitulo.tif.txt","00000712.jpg.subtitulo.tif.txt","00000715.jpg.subtitulo.tif.txt","00000716.jpg.subtitulo.tif.txt","00000717.jpg.subtitulo.tif.txt","00000718.jpg.subtitulo.tif.txt","00000719.jpg.subtitulo.tif.txt","00000721.jpg.subtitulo.tif.txt","00000722.jpg.subtitulo.tif.txt","00000739.jpg.subtitulo.tif.txt","00000741.jpg.subtitulo.tif.txt","00000742.jpg.subtitulo.tif.txt","00000744.jpg.subtitulo.tif.txt","00000745.jpg.subtitulo.tif.txt","00000746.jpg.subtitulo.tif.txt","00000747.jpg.subtitulo.tif.txt","00000751.jpg.subtitulo.tif.txt","00000752.jpg.subtitulo.tif.txt","00000753.jpg.subtitulo.tif.txt","00000754.jpg.subtitulo.tif.txt","00000758.jpg.subtitulo.tif.txt","00000759.jpg.subtitulo.tif.txt","00000763.jpg.subtitulo.tif.txt","00000764.jpg.subtitulo.tif.txt","00000765.jpg.subtitulo.tif.txt","00000768.jpg.subtitulo.tif.txt","00000769.jpg.subtitulo.tif.txt","00000770.jpg.subtitulo.tif.txt","00000774.jpg.subtitulo.tif.txt","00000775.jpg.subtitulo.tif.txt","00000776.jpg.subtitulo.tif.txt","00000777.jpg.subtitulo.tif.txt","00000778.jpg.subtitulo.tif.txt","00000779.jpg.subtitulo.tif.txt","00000780.jpg.subtitulo.tif.txt","00000784.jpg.subtitulo.tif.txt","00000785.jpg.subtitulo.tif.txt","00000788.jpg.subtitulo.tif.txt","00000789.jpg.subtitulo.tif.txt","00000792.jpg.subtitulo.tif.txt","00000793.jpg.subtitulo.tif.txt","00000794.jpg.subtitulo.tif.txt","00000800.jpg.subtitulo.tif.txt","00000801.jpg.subtitulo.tif.txt","00000802.jpg.subtitulo.tif.txt","00000803.jpg.subtitulo.tif.txt","00000805.jpg.subtitulo.tif.txt","00000806.jpg.subtitulo.tif.txt","00000807.jpg.subtitulo.tif.txt","00000810.jpg.subtitulo.tif.txt","00000811.jpg.subtitulo.tif.txt","00000812.jpg.subtitulo.tif.txt","00000815.jpg.subtitulo.tif.txt","00000817.jpg.subtitulo.tif.txt","00000818.jpg.subtitulo.tif.txt","00000820.jpg.subtitulo.tif.txt","00000821.jpg.subtitulo.tif.txt","00000823.jpg.subtitulo.tif.txt","00000825.jpg.subtitulo.tif.txt","00000827.jpg.subtitulo.tif.txt","00000831.jpg.subtitulo.tif.txt","00000832.jpg.subtitulo.tif.txt","00000833.jpg.subtitulo.tif.txt","00000834.jpg.subtitulo.tif.txt","00000840.jpg.subtitulo.tif.txt","00000841.jpg.subtitulo.tif.txt","00000842.jpg.subtitulo.tif.txt","00000846.jpg.subtitulo.tif.txt","00000847.jpg.subtitulo.tif.txt","00000852.jpg.subtitulo.tif.txt","00000853.jpg.subtitulo.tif.txt","00000854.jpg.subtitulo.tif.txt","00000857.jpg.subtitulo.tif.txt","00000859.jpg.subtitulo.tif.txt","00000860.jpg.subtitulo.tif.txt","00000861.jpg.subtitulo.tif.txt","00000868.jpg.subtitulo.tif.txt","00000869.jpg.subtitulo.tif.txt","00000870.jpg.subtitulo.tif.txt","00000871.jpg.subtitulo.tif.txt","00000875.jpg.subtitulo.tif.txt","00000876.jpg.subtitulo.tif.txt","00000877.jpg.subtitulo.tif.txt","00000886.jpg.subtitulo.tif.txt","00000887.jpg.subtitulo.tif.txt","00000888.jpg.subtitulo.tif.txt","00000889.jpg.subtitulo.tif.txt","00000893.jpg.subtitulo.tif.txt","00000894.jpg.subtitulo.tif.txt","00000895.jpg.subtitulo.tif.txt","00000897.jpg.subtitulo.tif.txt","00000898.jpg.subtitulo.tif.txt","00000899.jpg.subtitulo.tif.txt","00000905.jpg.subtitulo.tif.txt","00000906.jpg.subtitulo.tif.txt","00000907.jpg.subtitulo.tif.txt","00000908.jpg.subtitulo.tif.txt","00000911.jpg.subtitulo.tif.txt","00000912.jpg.subtitulo.tif.txt","00000913.jpg.subtitulo.tif.txt","00000917.jpg.subtitulo.tif.txt","00000918.jpg.subtitulo.tif.txt","00000919.jpg.subtitulo.tif.txt","00000920.jpg.subtitulo.tif.txt","00000923.jpg.subtitulo.tif.txt","00000924.jpg.subtitulo.tif.txt","00000926.jpg.subtitulo.tif.txt","00000930.jpg.subtitulo.tif.txt","00000931.jpg.subtitulo.tif.txt","00000932.jpg.subtitulo.tif.txt","00000933.jpg.subtitulo.tif.txt","00000942.jpg.subtitulo.tif.txt","00000943.jpg.subtitulo.tif.txt","00000944.jpg.subtitulo.tif.txt","00000945.jpg.subtitulo.tif.txt","00000948.jpg.subtitulo.tif.txt","00000949.jpg.subtitulo.tif.txt","00000950.jpg.subtitulo.tif.txt","00000951.jpg.subtitulo.tif.txt","00000959.jpg.subtitulo.tif.txt","00000960.jpg.subtitulo.tif.txt","00000961.jpg.subtitulo.tif.txt","00000962.jpg.subtitulo.tif.txt","00000968.jpg.subtitulo.tif.txt","00000969.jpg.subtitulo.tif.txt","00000970.jpg.subtitulo.tif.txt","00000971.jpg.subtitulo.tif.txt","00000977.jpg.subtitulo.tif.txt","00000978.jpg.subtitulo.tif.txt","00000979.jpg.subtitulo.tif.txt","00000989.jpg.subtitulo.tif.txt","00000990.jpg.subtitulo.tif.txt","00000991.jpg.subtitulo.tif.txt","00000999.jpg.subtitulo.tif.txt","00001000.jpg.subtitulo.tif.txt","00001001.jpg.subtitulo.tif.txt","00001002.jpg.subtitulo.tif.txt","00001004.jpg.subtitulo.tif.txt","00001005.jpg.subtitulo.tif.txt","00001006.jpg.subtitulo.tif.txt","00001009.jpg.subtitulo.tif.txt","00001010.jpg.subtitulo.tif.txt","00001011.jpg.subtitulo.tif.txt","00001015.jpg.subtitulo.tif.txt","00001016.jpg.subtitulo.tif.txt","00001017.jpg.subtitulo.tif.txt","00001020.jpg.subtitulo.tif.txt","00001021.jpg.subtitulo.tif.txt","00001025.jpg.subtitulo.tif.txt","00001028.jpg.subtitulo.tif.txt","00001029.jpg.subtitulo.tif.txt","00001032.jpg.subtitulo.tif.txt","00001036.jpg.subtitulo.tif.txt","00001037.jpg.subtitulo.tif.txt","00001038.jpg.subtitulo.tif.txt","00001040.jpg.subtitulo.tif.txt","00001041.jpg.subtitulo.tif.txt","00001045.jpg.subtitulo.tif.txt","00001047.jpg.subtitulo.tif.txt","00001048.jpg.subtitulo.tif.txt","00001049.jpg.subtitulo.tif.txt","00001050.jpg.subtitulo.tif.txt","00001056.jpg.subtitulo.tif.txt","00001057.jpg.subtitulo.tif.txt","00001058.jpg.subtitulo.tif.txt","00001065.jpg.subtitulo.tif.txt","00001066.jpg.subtitulo.tif.txt","00001068.jpg.subtitulo.tif.txt","00001071.jpg.subtitulo.tif.txt","00001072.jpg.subtitulo.tif.txt","00001073.jpg.subtitulo.tif.txt","00001077.jpg.subtitulo.tif.txt","00001079.jpg.subtitulo.tif.txt","00001080.jpg.subtitulo.tif.txt","00001083.jpg.subtitulo.tif.txt","00001084.jpg.subtitulo.tif.txt","00001085.jpg.subtitulo.tif.txt","00001094.jpg.subtitulo.tif.txt","00001095.jpg.subtitulo.tif.txt","00001096.jpg.subtitulo.tif.txt","00001097.jpg.subtitulo.tif.txt","00001100.jpg.subtitulo.tif.txt","00001105.jpg.subtitulo.tif.txt","00001106.jpg.subtitulo.tif.txt","00001109.jpg.subtitulo.tif.txt","00001110.jpg.subtitulo.tif.txt","00001111.jpg.subtitulo.tif.txt","00001114.jpg.subtitulo.tif.txt","00001115.jpg.subtitulo.tif.txt","00001116.jpg.subtitulo.tif.txt","00001119.jpg.subtitulo.tif.txt","00001120.jpg.subtitulo.tif.txt","00001121.jpg.subtitulo.tif.txt","00001135.jpg.subtitulo.tif.txt","00001136.jpg.subtitulo.tif.txt","00001137.jpg.subtitulo.tif.txt","00001141.jpg.subtitulo.tif.txt","00001144.jpg.subtitulo.tif.txt","00001146.jpg.subtitulo.tif.txt","00001147.jpg.subtitulo.tif.txt","00001154.jpg.subtitulo.tif.txt","00001155.jpg.subtitulo.tif.txt","00001156.jpg.subtitulo.tif.txt","00001161.jpg.subtitulo.tif.txt","00001162.jpg.subtitulo.tif.txt","00001163.jpg.subtitulo.tif.txt","00001167.jpg.subtitulo.tif.txt","00001168.jpg.subtitulo.tif.txt","00001169.jpg.subtitulo.tif.txt","00001178.jpg.subtitulo.tif.txt","00001179.jpg.subtitulo.tif.txt","00001180.jpg.subtitulo.tif.txt","00001185.jpg.subtitulo.tif.txt","00001186.jpg.subtitulo.tif.txt","00001187.jpg.subtitulo.tif.txt","00001188.jpg.subtitulo.tif.txt","00001193.jpg.subtitulo.tif.txt","00001195.jpg.subtitulo.tif.txt","00001199.jpg.subtitulo.tif.txt","00001204.jpg.subtitulo.tif.txt","00001205.jpg.subtitulo.tif.txt","00001207.jpg.subtitulo.tif.txt","00001208.jpg.subtitulo.tif.txt","00001209.jpg.subtitulo.tif.txt","00001214.jpg.subtitulo.tif.txt","00001215.jpg.subtitulo.tif.txt","00001217.jpg.subtitulo.tif.txt","00001218.jpg.subtitulo.tif.txt","00001219.jpg.subtitulo.tif.txt","00001222.jpg.subtitulo.tif.txt","00001223.jpg.subtitulo.tif.txt","00001224.jpg.subtitulo.tif.txt","00001226.jpg.subtitulo.tif.txt","00001227.jpg.subtitulo.tif.txt","00001228.jpg.subtitulo.tif.txt","00001232.jpg.subtitulo.tif.txt","00001233.jpg.subtitulo.tif.txt","00001237.jpg.subtitulo.tif.txt","00001238.jpg.subtitulo.tif.txt","00001239.jpg.subtitulo.tif.txt","00001243.jpg.subtitulo.tif.txt","00001244.jpg.subtitulo.tif.txt","00001247.jpg.subtitulo.tif.txt","00001248.jpg.subtitulo.tif.txt","00001249.jpg.subtitulo.tif.txt","00001252.jpg.subtitulo.tif.txt","00001253.jpg.subtitulo.tif.txt","00001254.jpg.subtitulo.tif.txt","00001257.jpg.subtitulo.tif.txt","00001258.jpg.subtitulo.tif.txt","00001259.jpg.subtitulo.tif.txt","00001263.jpg.subtitulo.tif.txt","00001264.jpg.subtitulo.tif.txt","00001265.jpg.subtitulo.tif.txt","00001271.jpg.subtitulo.tif.txt","00001272.jpg.subtitulo.tif.txt","00001276.jpg.subtitulo.tif.txt","00001277.jpg.subtitulo.tif.txt","00001278.jpg.subtitulo.tif.txt","00001281.jpg.subtitulo.tif.txt","00001282.jpg.subtitulo.tif.txt","00001283.jpg.subtitulo.tif.txt","00001286.jpg.subtitulo.tif.txt","00001287.jpg.subtitulo.tif.txt","00001291.jpg.subtitulo.tif.txt","00001292.jpg.subtitulo.tif.txt","00001297.jpg.subtitulo.tif.txt","00001298.jpg.subtitulo.tif.txt","00001299.jpg.subtitulo.tif.txt","00001302.jpg.subtitulo.tif.txt","00001303.jpg.subtitulo.tif.txt","00001304.jpg.subtitulo.tif.txt","00001307.jpg.subtitulo.tif.txt","00001308.jpg.subtitulo.tif.txt","00001309.jpg.subtitulo.tif.txt","00001310.jpg.subtitulo.tif.txt","00001313.jpg.subtitulo.tif.txt","00001314.jpg.subtitulo.tif.txt","00001315.jpg.subtitulo.tif.txt","00001316.jpg.subtitulo.tif.txt","00001319.jpg.subtitulo.tif.txt","00001323.jpg.subtitulo.tif.txt","00001324.jpg.subtitulo.tif.txt","00001325.jpg.subtitulo.tif.txt","00001327.jpg.subtitulo.tif.txt","00001328.jpg.subtitulo.tif.txt","00001329.jpg.subtitulo.tif.txt","00001332.jpg.subtitulo.tif.txt","00001333.jpg.subtitulo.tif.txt","00001334.jpg.subtitulo.tif.txt","00001338.jpg.subtitulo.tif.txt","00001339.jpg.subtitulo.tif.txt","00001340.jpg.subtitulo.tif.txt","00001343.jpg.subtitulo.tif.txt","00001344.jpg.subtitulo.tif.txt","00001345.jpg.subtitulo.tif.txt","00001348.jpg.subtitulo.tif.txt","00001349.jpg.subtitulo.tif.txt","00001350.jpg.subtitulo.tif.txt","00001355.jpg.subtitulo.tif.txt","00001356.jpg.subtitulo.tif.txt","00001357.jpg.subtitulo.tif.txt","00001366.jpg.subtitulo.tif.txt","00001367.jpg.subtitulo.tif.txt","00001368.jpg.subtitulo.tif.txt","00001377.jpg.subtitulo.tif.txt","00001378.jpg.subtitulo.tif.txt","00001379.jpg.subtitulo.tif.txt","00001381.jpg.subtitulo.tif.txt","00001383.jpg.subtitulo.tif.txt","00001393.jpg.subtitulo.tif.txt","00001394.jpg.subtitulo.tif.txt","00001395.jpg.subtitulo.tif.txt","00001399.jpg.subtitulo.tif.txt","00001400.jpg.subtitulo.tif.txt","00001401.jpg.subtitulo.tif.txt","00001406.jpg.subtitulo.tif.txt","00001407.jpg.subtitulo.tif.txt","00001408.jpg.subtitulo.tif.txt","00001414.jpg.subtitulo.tif.txt","00001415.jpg.subtitulo.tif.txt","00001416.jpg.subtitulo.tif.txt","00001417.jpg.subtitulo.tif.txt","00001425.jpg.subtitulo.tif.txt","00001426.jpg.subtitulo.tif.txt","00001427.jpg.subtitulo.tif.txt","00001431.jpg.subtitulo.tif.txt","00001432.jpg.subtitulo.tif.txt","00001433.jpg.subtitulo.tif.txt","00001434.jpg.subtitulo.tif.txt","00001440.jpg.subtitulo.tif.txt","00001441.jpg.subtitulo.tif.txt","00001442.jpg.subtitulo.tif.txt","00001457.jpg.subtitulo.tif.txt","00001458.jpg.subtitulo.tif.txt","00001459.jpg.subtitulo.tif.txt","00001460.jpg.subtitulo.tif.txt"],["ave cachiteros los que van a morir os saludan","apunten y fuego las únicas instrucciones que recibimos en la reunión de guian","los únicos elegantes de la noche podéis aflejaros el elástico del pijama","a los que quieren entrar en rtve con lanzallamas 05 recordamos que hay timbre","los sirex fuego la última moda 1969","antes de que los bomberos sufriesen recortes podían permitirse hasta una sección de viento","peret es preferible reír que llorar 560 grados en torno a 1972","es preferible reír que llorar la línea editorial de este programa desde 2013","no me compadezcas porque asumo la derrota eso sí que no lo habíamos oído hasta ahora","ventajas de que el mundo acabe hoy te ahorras la cuesta de enero el gimnasio y el debate de investidura","el fin del mundo lleva seis años llegando como ese pedido de temu que sigue en reparto","astrud bailando música si 1999","tu primo el estudiante de filosofía que dice que este año no hay nada que celebrar","pero en un rato estará bailando bachata guarra con tu prima","ana mena las 12 feliz 2073","las 12 la única cita del año a la que este país llega puntual","a las doce tu banco ya te ha felicitado el año qué bonito que no pierda el interés","en casa sin poder salir el planazo para esta nocht copas a precio de coste baño limpio y nosotros","cosas duras de pelar el langostino de oferta y tú después de tres días con el mismo pijama","sobrevivimos al hantavirus a seis meses de verano a una huelga y a una campaña esta va por nosotros","fangoria dramas y comedias feliz 2014","dedicada a los que están preparando para mañana el repaso de cachitos","no queremos dramas esto es comedia nuestra ideología es la risa y nuestros pronombres son he hehehe 8 s","ladilla rusa criando malvas efecte collins 2021","el in memoriam de los goya si lo montara el que cerró la barra libre","son unos fijos en cachitos tiene lógica ladillas en la tele púbica","gracias a nosotros ya han salido en más nocheviejas que ramón garcía","nancys rubias marcianos ye yes no es un sábado cualquiera 2017","el único instrumento imprescindible en esta banda es el secador","como esta nochevieja no sacamos a el arrebato la cinta en el pelo le ha tocado a mario","biznaga libertad obligada los conciertos de radio 3 2020","libertad obligada como cuando el banco te pregunta si deseas contratar un seguro con tu hipoteca","los daredevil del indie siempre acuden donde haya una injusticia","y seguramente en algún festi también hayan ido ciegos","el gran wyoming amor y entrega rokambole 1989","amor y entrega lo que pide tu jefe cuando no piensa pagarte las horas extras","se jubila a los 71 años doble alegría para la ceoe","30 años diciendo lo que piensa la izquierda y cobrando lo que gana la derecha","un adelantado a su tiempo el primero que entró por teams a su propia actuación","y lo bien que entraría ahora un buen penalti en el sadar","miriam díaz aroca chicos cajón desastre 1990","nada mal para haberla ensayado en el recreo entre mates y natu","chicas heterosexuales gays y bisexuales diciendo a la vez soy yo literal","jesús vázquez y yo te besé viéndonos 1995","su pacto con el diablo tenía dos cláusulas no envejecer nunca y no grabar más discos un win win","a este paso podría terminar concursando en la voz kids","leticia sabater canción de viaje para no marearse mucha marcha 1996","la roomba mientras tú estás en la oficina","es nuestra mariah carey con sus villancicos también aborreces la navidad","lo mejor del dadaísmo con lo peor del casiotone","da significa sí en ruso enhorabuena acabas de aprender a negociar con putin","la letra de la canción entera cabría entera en este rótulo","emilio aragón cuidado con paloma hola ola 1996","esta letra hizo más campaña por los cuerpos reales que los anuncios de dove","aunque este médico de familia se forrase en la privada como cirujano estético","álex o dogherty sofía la mejor canción jamás cantada 2019","álex o dogherty nombre de irlandés actitud de pub irlandes","si la actuación fuese en un andén de rodalies les daba tiempo a cantar el disco entero","najwajean dead for you alaska y segura 2015","najwajean es el nombre del grupo o cómo llama tu abuela a su clase de aeróbic en la piscina","alaska y segura ya no se emite en la 2 ahora lo echan una vez al mes en el hormiguero","gracias a álex de lucas descubrimos que maca le había escrito por spam a paquita salas","esta canción es un featuring con c tangana pero d estas horas le habrá pillado dando el biberón","fran perea la vida al revés música uno 2004","la vida al revés volver con tus padres a los 40 y descubrir que su póster seguía al","en finlandia fue elegido hombre más sexy de 2008 tú no eres feo estás mal empadronado","pedro maría sánchez abre tu corazón caplauso 1979","con ese nombre y ese traje dime que la banda ha venido en un peugeot","a ferrandis chanquete qué bonito es navegar caplauso 1982","45 años de verano azul empezaste siendo tito y cada día estás más cerca de chanquete","un jubilado cantando y niños trabajando el futuro distópico del sistema de pensiones","si david civera fuese la aceitera él sería el tarrito monodosis que te sirven con las tostadas","esta denuncia fue archivada por la sala de lo pueri","si os parecen graves estas acusaciones esperad a ver a dos niños peleando por el columpio del parque","los pitufos makineros perfectos para niños que solo toman bakalao en potito","pitufina es la única mujer de su pueblo como si viviese en un grado de ingeniería mecánica","si os ha salido entre lo más escuchado del año en spoti tranquilos son solo 18 años malos","antes de que los therians se identificasen como animales estaban ellos los cubertherians","a ti también te engañaron con que la thermomix era todo esto y que no ibas a cocinar más","maría isabel antes muerta que sencilla eurovisión junior 2004","antes muerta que sencilla el libro de estilo de cualquier página web de la administración pública","con esta ganamos eurovisión junior y este año hemos sido segundos igual los que sobramos somos los adultos","lo tienen delante de las narices y no lo ven como el gobierno con la vivienda","en 2026 esta canción se titula comparte ubicación","vino a conocernos y acabó pidiendo él solito la remigración","el único feriante al que la riñonera le quedaba por los sobacos","en mi barrio si torrebruno monopoliza así los coches de choque le faltan piernas para correr","dama y vagabundo tu casera y tú después de renegociar el contrato","los caño la hicieron viral para ellos vagabundo es el hermano que eligió el bachillerato de artes","el turronero las penas las cañas cosas 1981","en los 80 la salud mental era esto el psicólogo se llamaba manolo y la consulta venía con tapa","el turronero lleva desde septiembre arrinconando al pan de molde en el súper","dirección obligatoria a la derecha el subtexto del podcast de un criptobro","ese coche pasa la itv en un carfin","los chicos del cruce cuentan que se te aparecen y te susurran esa rumba la bailé yo","kiyo s el auto stop voces a 45 1975","pedrito rico el cocherito leré luces en la noche 1969","cochecito leré bailecito yeyé","el cochecito leré me dijo anoche leré que si podía leré volar a tope leré elon musk 2026","olé olé la banda favorita de amador de la que se avecino","antes del amaia vs leire españa vivió el vicky vs marta","cuando eres presidente de la comunidad de vecinos e intentas entrar sin que te pregunten por la derrama","rockwell somebody s watching me superstar 1984","es como thriller pero de los que ponen el sábado después de comer","hay tanto humo en el plató que a miguel ángel rodríguez no le va a quedar para cortinas","cuando tienes bolo justo al salir de la gestoría","no tenemos claro si la batería es vitro o de inducción","dolores vargas la terremoto macarrones caldosos señoras y señores 1974","hoy langostinos mañana esto","nos comunican que italia acaba de llamar a consultas a su embajador","el crossover entre cariño he encogido a los niños y el programa de arguiñano","aquel día no hizo ninguna falta gritar firmes","al pavo guindas alla tropa bromuro","como la actuación de pe en la bola negra pero con feos el casting no lo hicieron los javis","los payos la gorda galas del sábado 1968","el mayor enemigo de esta canción n0 es el wokismo es el ozempic","por lo que sea la flaca no os parecía tan mal doble rasero","tras el batacazo del informe pisa 2026 el temario de arte ha quedado reducido a esto","si aborrecen el arte de tapies warhol o goya espérate a que vean lo que hace aldo comas","estas bistecs puedes disfrutarlas aunque no comas carne carnívoros veganos son todos humanos","1o u significa te debo hoy se pronuncia te hago un bizum","camisa manchada y bragueta bajada el combo perfecto para desquiciar a una madre","autocontrol lo primero que se pierde en nochevieja seguido muy de cerca por el abrigo","montó un grupo con su hermano y se casó con liam gallagher efectivamente no tiene miedo","os suena su cara es patsy kensit la de absolute beginners y arma letal 7","la canción la escribieron los pet shop boys como la mitad de tu playlist de los 80","primera banda famosa de cartagena cuando arde bogotá aún eran alguien deja una toalla sobre un brasero en bogotá","este guionista cartagenero quiere dedicaros unas palabras acho pijo marinera fonoporta ave hasta cartagena ya","carlos pérez playboy tocato 1985","así sonaría si una ia pusiese música al cerebro de un incel","si esto te lo canta bertín osborne te lo crees pero llamándote carlos pérez","dúo juvenil brother louie costa cálida 1988","se llaman dúo y son tres música sobresaliente mates necesita mejorar","el de la guitarra de juguete es como una gira de c tangana sin cantar ni afinar","modern talking youre my heart you re my soul tocato 1985","llevan sin hablarse desde 2003 ni modern ni talking","diether bohlen lleva veinte años de jurado en el ot alemán diciéndole a los chavales que ese falsete mal","bonita pajarita no sabes si pedirle un bis o una croqueta","enola gay el avión de hiroshima era el nombre de la madre del piloto a la tuya le basta con que la llames el domingo","la bbc vetó su emisión porque creía que gay iba de otra cosa lo de la bomba les pareció bien","nick kamen promised myself viva el espectáculo 1991","me lo prometí a mí mismo no existe un contrato menos vinculante","él se ha prometido aprender otro paso de b","sí tenían otra canción pero ellos tampoco se acuerdan","debe sujetar el micro con las dos manos porque como buena noruega las tiene hidratadísimas","recuerda un vaso de aqua entre copa y copa seguidnos para más consejitos","kate ryan désenchantée música si 2001","un lunes por la mañana en la vida de la animadora de un hotel de magaluf","el público de música sí la última generación que bailó en un concierto sin grabarlo con el móvil","cher believe música si 1999","lleva en gira de despedida desde 2002 y luego te quejas de lo que tarda en irse hoy tu cuñado","estos rótulos son cher vicio púl","si estáis viendo esto es porque vuestras noches han bajado el ritmo","el vestido tiene más flecos que el de salomé y las explicaciones de ayuso sobre el ático","el canto del loco besos murcia qué hermosa eres 2006","besos esta noche se los has enviado por whatsapp a gente que llevas 12 meses esquivando","el rock que escuchabas para sentirte rebelde mientras tu madre te doblaba los calzoncillos","la gira de dani martín se llama igual que lo que te queda de hipoteca 25 putos años","nena daconte tenía tanto que darte feliz 2009","lo que canta tu madre mientras te persigue hasta el coche con otro táper de croquetas","fue la primera expulsada de ot2 friendly reminder de cómo se nos da votar","dicen que por las noches en los pasillos de moncloa aún se escucha a sánchez cantándole esto a la legislatura","la original es de nick lowe rezamos porque en londres no sintonicen el canal internacional","cruel por tu bien tu padre subiéndote la persiana un sábado a las nueve","como cuando rufián le pidió los pantalones a junqueras para ir a la revuelta","david bustamante el aire que me das con la primera al 2003","ahora solo respiramos las colonias que nos da","sus lágrimas en ot le convirtieron en el albañil de shrédinger construía y deconstruía a la vez","si en los 2000 te hiciste este corte pensando que te quedaría como a ella lo sentimos","ella ya estaba empoderada cuando nosotros aún lo estábamos buscando en el diccionario","ha pasado de alumna a presentadora operación puerta giratoria","natalia vas a volverme loca va por ti tenerife 2002","nuestra britney pero a ella sí le dejaríamos acercarse al cajón de los cuchillos","en los 25 años de ot ha habido 13 ediciones 213 triunfitos y 7 876 076 tweets de tinet rubira","beth dime festival eurovisión riga 2003","ella no quería ir a eurovisión rtve ha tardado 23 años en darle la razón","hoy tiene una marca de ropa infantil artesanal y cómoda se ve que aquel día tomó buena nota","el bailarín calvo es el único del vídeo que sigue llevando el mismo peinado","mónica naranjo sobreviviré noche de fiesta 2000","sobreviviré por fin un propósito de año nuevo a la altura de nuestras posibilidades","su dentista fue un pionero del teletrabajo podía revisarle los empastes desde el sofá","así se imagina feijóo las saunas del suegro de sánchez","evolución del mullet cantante 80s gorrilla del barrio futbolista aliade miley cyrus sobrino que dice bro","si has pasado la nochevieja en un bingo puede que él te haya servido el larios","oimos la canción pero en nuestra cabeza solo suena celeceeeeecbritieeesss ahí va qué chorrazo","camaro s gang ali shuffle tocata 1984","dos maracas y un paraguas ya no sabe uno qué meter en la maleta","musho beti musho beti eh eh","ali shuffle era el juego de piernas de muhammad al tú lo haces para no pisar lo fregado","suena a cualquier videojuego de lucha de los 80","den harrow mad desire al pie del cañón 1985","la fina línea entre el concierto y la despedida de soltera de la paqui","zona franca como se llaman ahora algunos sectores del congreso","si alguna vez entráis al dormitorio de marcos llorente se os verá igual que a la de la derecha","los políticos del psoe en cuanto terminaban el mitin","kylie minogue the loco motion rockopop 1989","baila ocomotion y está como un tren todo encaja","si la llamas kili minogue hay un 85 de probabilidades de que también digas kivi","middle of the road chirpy chirpy cheep cheep al compás de las estrellas 1971","el título chirpy chirpy cheep cheep lo tomaron de broncano cortocircuitando frente a abascal","se les considera precursores de abba pero los otros se hicieron los suecos","the fast 6 the furious 11 derrapando por despeñaperros","este año ya habéis visto dos fenómenos únicos el eclipse y a valderrama sin sombrero","cuando el seguro a todo riesgo era una estampita de san cristóbal","un rey al que sí elegimos más concretamente en el expositor de casetes de la gasolinera","de juanito valderrama a annie lennox acabamos de batir el récord de duplantis","annie lennox no more l love you s zona franca 1995","huelga en el bolshói hoy bailan los de mantenimiento o el lago de los fitness","la mirada de la dependienta del herbolario cuando pides un ibuprofeno","bonnie tyler total eclipse of the heart estudio abierto 1983","nos dejó en julio un mes después el sol guardó un minuto de silencio","la canción dura cuatro minutos la turra de los telediarios con el eclipse cuatro meses","si pierdo vuelvo a ganar es el mantra de la roja en cada debut mundialista","nil moliner es atemporal luce meme del sr burns intentando molar y bebé saliendo de neonatología","aitana superestrella celebración victoria mundial 2026","conseguimos la segunda copa aunque viéndolos algunos ya van por la séptima","estas retransmisiones deberían aprender de tu despedida de soltero a ciertas horas mejor que no haya vídeos","tras ser el héroe mundialista ferran dijo me voy del barca le psg a quien le psg","no pares sigue sigue se lo vas a escuchar a tu entrenadora personal como no bajes esos polvorones","rosendo loco por incordiar tocata 1985","el único rockero que no ha vuelto tras retirarse ya es mala suerte","y nosotros locos porque vuelvas a hacerlo","se retiró y no hemos vuelto a escucharle aprende felipe gonzález","john wayne y clint eastwood nunca compartieron película que al menos cabalguen juntos en un rótulo","hoy john wayne es naranja perdió las midterms y quiere groenlandia que sale dentro de un rato","el decorado de plastic hoy está en idealista bajo exterior con muchas posibilidades","barricada en blanco y negro zona franca 1996","en blanco y negro justo como te propusieron pagar la reforma del baño","el drogas tocó en la festa da coca en redondela nuestros dieses para ese concejal de fiestas","grandes exportaciones navarras barricada espárragos y socios de investidura","obús vamos muy bien mazapón 1985","tu marido lleva puesta una camiseta así y dice que él no necesita comprar ropa","no falla un segundo estás cantando esto y al siguiente estás vomitando en un uber","en este mundo tan tensionado va a estallar el obús ya no suena solo a una canción suya","mañana no podrás cantar ayer salí cuipa nuestra","león benavente ayer salí la hora musa 2019","es como un audio de whatsapp del que llevas 3 minutos y aún no sabes qué te quieren contar","un grupo increible con nombre de partido de primera ronda de la copa del rey","elastica connection zona franca 1995","tras años de ausencia puede que regresen en 2027 como los presupuestos generales del estado","las alexia putellas y aitana bonmatí del britpop ellas desafiaron al duopolio oasis vs blur","actitud punk y guitarras afiladas como n cuchillo de hummus en la acampada de sol","su disco es el único producto sueco que ha resistido a tus tres mudanzas","en junio volvieron a barcelona 20 años después media sala necesitó contratar canguro","zombies groenlandia aplauso 1980","en un par de horas para ver zombies bastará con asomarse al balcón","no es que baile raro es que en groenlandia hace un frío que pela","en 2022 rtve anunció un programa titulado groenlandia los glaciares avanzan más deprisa","el niño gusano la mujer portuguesa zono franca 1995","el niño gusano no confundir con la especie que vive en su cuarto viendo a el xocas y jugando al gta el niño rata","no sabemos si la verdura es para tocar o por la dieta en vez de baqueta ba keto","recordar a genios como sergio algora también es misión de cachitos no solo estamos aquí por los jajas","si recuerdas esto tu gran noche es una en la que no te despiertas dos veces para mear","la canción era de adamo desde hace 40 años la gran noche de raphael es la nochebuena","los bravos los chicos con las chicas especial musical 1975","el manual de instrucciones para ligar de la conferencia episcopal","si quieres otro algoritmo bájate grindr","lo que pensó su equipo cuando alba carrillo abandonó el sótano","dúo dinámico por qué te vas ctele aitmo 1967","por ese entonces llamarse manolo de la calva era apropiación alopécica","barrería barrería tan dentro del alma mia","alguien dijo un día que en el año 1000 todo el mundo llegaría al fín","ese alguien fallando más en sus predicciones que iván redondo","así ligaba tu abuelo tú esta noche has mandado una berenjena","la voz más querida de aquella españa era la de un inmigrante cubano la prioridad nacional era bailar agarrao","antes de la la ya teníamos a un señor que le decía a todo el mundo lo que quería oii","marisol corazón contento golos del sábado 1969","tu abuela tenía un vestido igual encima de la tele y debajo de la flamenca","málaga quiere nombrarla hija predilecta en los 70 era la hija con la que te comparaban","a la sociedad española de cardiología le gusta esta canción más que la de corazón partío","lain sabes lo que pasa la bola de cristal 1985","se nota que no era profesor de inglés de verdad le falta el radiocassette","listen and repeat please la educación pública no se negocia se defiende","christian gálvez está a punto de interrumpir este cachito gritando qué a que jode","triangolo muérdeme drácula aplauso 1980","fueron tan insistentes que al final fue drácula quien les hizo la cruz","no les juzguéis seguro que también 05 habéis liado con algún monstruo","drácula es como elisabeth holmes fundadora de theranos quiere tu sangre y está a la sombra","conchita bautista maría de la o aplouso 1979","maría de la o la copla también tuvo su testigo protegido","la selección española de sincronizada entrenando para la próxima sequía","la canción es una tragedia pero al ballet no se lo habian contado","gabinete caligari al calor del amor en un bar tocata 1986","del bar se llevó la inspiración y el mantel para hacerse la camisa","este disco cumple 40 años aquel bar ahora sirve iced matcha latte","ladrillo visto bombilla colgando tosta de aguacate en qué momento nos fuimos al carajillo","radio futura dance usted a su alre 1983","juan perro el único perro al que obedecemos","si os lo piden con esa educación qué menos que levantaros del sofá","ahí tenéis un abanico o según el pp madrileño una imaginativa solución al calor en las aulas","laberinto que passa estudio abierto 1984","todos creemos saber tocar las palmas y el único compás que tenemos es el que usábamos en egb","freak power turn on tune in cop out zona franca 1995","se hizo famosa en un anuncio de vaqueros aunque invita más a quitárselos que a comprarlos","no hacía falta el estampado de leopardo para ver que es un animal escénico","fancy bolero tocata 1986","bolero pues nos gustan más los de machín","tu abuela tiene una silla tapizada igual que esa chaqueta y se mueve más","fun fun baila bolero a tope 1987","fun fun a un fun de tener que cantar su nombre con pandereta","paqui y charo de rr hh en el karaoke de la cena de empresa","a tope no era el nombre del programa era el ajuste de la máquina de humo","en pie y mano en el pecho suena el himno oficial de la cuesta de enero","righeira no tengo dinero tocata 1985","los gestores de tu banco en cuanto cierras la puerta tras pedir la hipoteca","cuarenta años y sigue de colegiala esto con la lomloe no pasa","con ese suelo no les devuelven la fianza ni de coña","no os peguéis a la tele que os vais a quedar ciegos tus hijos","la bionda quiero ser tu amante aplauso 1981","quiero ser tu amante ahora se dice caa","gazebo like chopin tocata 1984","claramente son dos niños uno encima de otro","si en la primera cita te dice me gusta chopin eres tú la que no se quita ni el abrigo","p lion happy children superstar 1984","el mosquito veraniego rondándote mientras duermes","hace ltalo disco pero su look es más de tecno de tecnocasa","yannick noah saga africa la palmera 1991","siguen ustedes viendo cachitos los documentales de la 2 los ponemos a la hora de la siesta","ganó tres davis es de esos que les das una copa y te montan una conga","este año fue capitán de europa en la laver cup con este vídeo explicaba el juego de piernas","fuera de combate tu parte médico de mañana","fue campeón del mundo de boxeo en 1974 ahora dile tú que se baje del piano","al siguiente también se le da bien repartir hostias","tronco nuestro que estás en el cielo santificado sea tu riff","venga a nosotros tu distorsión hágase tu voluntad en la tierra como en el pogo","y no nos dejes caer en el reguetón mas libranos del rap amén","el dioni fogo e paixao el loco de la colina 2006","su peor delito no fue lo del furgón","creéis que la voz es lo más falso de este vídeo ni hablar del peluquín","este año quiso ser alcalde por vox por fin un político que viene robado de casa","rafael peralta brinca fin de año 1977","ha sido ganar la derecha y ya han vuelto los toros a la 2","prioridad nacional el musical","como sigáis cargando las copas los caballos no van a ser los únicos que acaben a cuatro patas","nivel de cringe amoroso discurso de pedro sánchez a su mujer","blanquinegreando la tauromaquia","decía toda y no toa españa le debe una disculpa a jesulín","perrocker perrocker billy cerca de ti 2004","antes ese abrigo respondía al nombre de thor y era un galgo afgano","por fin unos pantalones que combinan bien con el chaleco de cambiar la rueda","kiko rivera 5 isabel pantoja debo hacerlo sábado sensacional 2014","su relación es más tensa que la de david uclés y pérez reverte","última hora kiko rivera reivindica la autoría de este atentado","reconforta oír una canción en la que no se ha usado inteligencia artificial ni de la otra","ilona staller cicciolino viva 86","se sacaba los pechos en sus discursos políticos por suerte ana vázquez se quedó en el spray pimienta","para los que estéis cambiando la carta a los reyes magos cicciolina no va incluida con el peluche","afortunadamente el peinado que triunfó en los 80 fue el de otra julia otero","han tenido que venir dos señores para meterla en el transportín al terminar la actuación","en los bises te tose una bola de pelo","spagna call me a tope 1987","alguien ha dicho tres veces bitelchús","se llama spagna y es italiana como la tagliatella pero al revés","si tu nota de voz va a durar más que esta canción por favor hazle caso al título","sandra in the heat of the night directo en la noche 1986","solo con la laca de este bloque hemos incumplido seis veces el protocolo de montreal","el keutar el instrumento para indecisos o para pianistas que querían ligar como guitarristas","también ponía la voz en enigma la culpable de que te pusiera cachondo el canto gregoriano","para lograr ese peinado le enseñó al peluquero un algodón de azúcar","eso o se ha quitado el anorak pero se ha dejado la capucha con pelo","vaitiare o vaitiase según la rae ambas son correctas","julio iglesias inició una relación cuando él tenía 40 años y ella 17","pero qué esperar de alguien que dedicó a su hija de niña a mujer cuando tenía 10 años","samantha fox touch me 1 want your body miramar 1991","los negacionistas del cambio climático tienen razói lo de no saber cuánto abrigarte ya pasaba antes","los camioneros conocían mejor sus curvas que las de la a 397","teresita la mojada soy así cosas 1981","cuando la entrevista de trabajo se te solapa con el cruising","se conoce que dejó los pantalones secando en el radiador","los blísteres de ibuprofeno del fondo están a escala 1 1 con vuestra resaca de mañana","susana estrada machos aplauso 1980","la villana del capítulo 124 de los power rangers celebrando el fin de rodaje en un karaoke","vino a conquistar la tierra y ha empezado por clasificar a los humanos por colores como tú los calcetines","ojalá el título de esta canción no hubiera sido tan premonitorio","ágata margarita murió literalmente sola en la ciudad en su casa de benalmádena","la voz está grabada como la mayoría de sus conversaciones de los 90","la llevan de todas las formas posibles salvo a la sillta de la reina para ocupar esa no necesitó ayuda","bibi andersen sálvame cosas 1980","es probablemente la forma menos creible de llamar la atención del socorrista","fue expulsada de masterchef en octubre jordi cruz no pudo mirarla a los ojos no llega","dani martín con la edad y la actitud de daniel el travieso lo primero se le pasó","y por este motivo el chaval solo aprobó educación física en de bup","permaneció semanas desaparecido lo encontraron exhausto en el baño de su casa","ahora tiene 51 años y guarda este vhs junto a las escrituras del piso","antonia dell atte te amo te amo carnaval con los del río 2001","antonia dell atte nombre de abuela apellido de starbucks","lleva pie de micro porque todos sabemos que los italianos necesitan las dos manos para comunicarse","ana obregón wannabe clelepasión por bailar 1997","lleva gafas para que las spice reales no la identifiquen en la rueda de reconocimiento","lo de la paella con chorizo de jamie oliver fue una venganza por esto","norma duval mi cama es grande ven al paralelo 1993","su cama era grande y su lado favorito parecía arriba","tenía la alfombra mágica en el taller","tres micros y tres cubos de basura hoy con menos te haces un podcast","andrés pajares gigi el amoroso caja de risa 1992","a continuación su pareja más estable","falleció en febrero pero ha vuelto para nochevieja esteso no se pierde una fiesta tan fácilmente","pajares no fue a su funeral porque prefería recordarle vivo nosotros también","joaquín sabina oiga doctor super 88","desde 1987 llamando al doctor lo de las listas de espera se nos está yendo de las manos","el médico le pidió que dejara los vicios él decidió dejar al médico","hoy todo esto se lo preguntaria a chatgpt","lo más brillante que ha dado vigo después de sus once millones de bombillas led","este año miguel costas publicó sus memorias lo sorprendente es que se acuerde de algo","antes la cantabas preguntándote con quién ahora la pregunta es a qué hora","la paloma palos los conciertos de radio 3 2022","hola irene montero somos todo oídos","def con dos victoria zona franca 1995","en los 90 esto era ser antisistema ahora lo son tanto ellos como taburete","este año nos dejaba uno de sus fundadores peón kurtz dep con dos","parquesvr tonto los conciertos de radio 3 2026","la sacaron en 2026 por desgracia va a envejecer muy bien","una canción que hermana a un país polarizado los dos bandos creen que habla del otro","cuando tu terapeuta pierde la paciencia","los coyotes el típico español en buena hora 1990","va vestido de la goma que prometía borrar boligrafo y te borraba el cuaderno","el típico español mantiene la alegría a pesar de las evidentes apreturas","víctor aparicio nos dejó en agosto músico dibujante gallego y latino de típico no tenía nada","la roja alcaraz lux de rosalía la bola negra somos españoles a qué queréis que os ganemos","las solapas son modelo orejas de un cocker spaniel","la cantan los que añoran su patria especialmente si están en países sin sanidad pública","julio iglesias quijote especia julio iglesias 1998","la canción talismán del entrenador de la roja quijote de la maneha fuente","tributa en un lugar del caribe de cuyo tipo impositivo sí quiere acordarse","la audiencia nacional le ha recordado con exactitud el lugar de la mancha","sandy marton people from ibiza tocata 1986","asf lucia susana díaz cuando militaba en la federación andaluza del psoe","en 1984 cantaba people from ibiza y en 2006 caminando por la calle los años no perdonan sandy","real life send me an angel pop qué 1984","mándame un ángel dios tiene tantas peticiones musicales que su spotify wrapped está desbordado","todo el público cortado por el mismo patrón como el de abascal en la revuelta","iván fotonovela especial midem 1985","el capítulo más raro del inspector gadget","no era aquí dónde habían contratado un stripper","llegó primero y se llamó simplemente iván luego vinieron iván novio mayte iván fontanero iván blablacar","vicio latino qué me pasa qué me pasa ctocota 1984","la doble vida del gerente del burger king","vicio latino 0 como lo llaman en bruselas déficit público","tango nunca volverás a bañarte en mi piscina taula de so 1984","un primo segundo de marc giró enseñándonos cómo se amenaza en la moraleja","así se dice ya no te ajunto cuando tienes un chalet","en la municipal es obligatorio llevar gorro en la suya dos apellidos compuestos","tild9h 2 n9m sb obotioq pís zaina iviv 19dd2 eb dl ping blza dior o 019g","olliupod sb obot 28 xodinad ua ormo","obot1v zomarl zon 0v ompiporq lsb otzinciup 20l zomo aaaadddtisige9d miorlo 2omiisub a1 aup ping zoluio 008","meredith brooks bitch música si 1999","solo le conocemos este hit los tres minutos más rentables junto a los de borja iglesias en el mundial","meredith brooks alanis morissette sheryl crow lo de ser perras no lo inventó rigoberta bandini","actualmente colabora buscando casa a perros abandonados no compres adopta bitcht","amaral marta sebas guille y los demás con la primera al 2006","si hoy te han mandado una felicitación genérica para esa persona eres los demás","te vas a sentir muy mayor pero el hijo que tuvo claudia termina este año la universidad","son mis amigos por encima de todas las cosas acuérdate cada vez que habléis de política","the rembrandts il be there for you zono franca 1996","los amigos de esta serie quedaban para un café los de sánchez para unificar versiones","seis amigos piso en el centro y tiempo para verse entre semana más ficción que expediente x","sacaron seis discos tú te sabes 30 segundos y cuatro palmadas","maná clavado en un bar con la primera al 2000","clavado en un bar pidió dos cañas en el paseo marítimo","tanto sufrimiento para acabar en la playflist limpiar piso","para él es desamor para el camarero una mesa que no rota","seguridad social de lo mejor de este país la banda también está bien","en la comunidad de madrid actúan bajo otro nombre grupo quirón","en 1995 era un insulto hoy es el cuarto pase de un menú degustación de 180 pavos","seguridad social comerranas zona franca 1995","la pegatina mari carmen 20 aniversario ca3 2018","desde este año el nombre maricarmen estará unido a la lucha por una vivienda digna y contra el rentismo","tú no lo sabes tú no lo sabes pero de vuestras casas tenemos todas las llaves","700 tobogan efecte collins 2022","gracias a artistas como oques grasses o zetak las lenguas cooficiales han llenado estadios en 2026","y no se relegan a espacios minoritarios como en el congreso un petó cayetana urte berri on boas noites","de los dos abascal solo conoce a vanilli","milli vanilli girl you know it s true rockopop 1988","en 2026 ya hay artistas con voces creadas por ia fueron unos adelantados a su tiempo","como a rafael amargo les quitaron los grammys","eran bros de verdad no como tú y el chaval con el que te turnas las pesas","de hecho eran gemelos como las olsen los bayona 0 penélope cruz y pepe viyuela","cuándo seré famoso piensas mientras ves tu reel sobre la pizzería de tu barrio con 12 likes","no confundir a platón con esa otra banda formada por los que no entraron en el grupo descartes","esa mirada fija es la que siente tu lavadora durante el último minuto","su canción locura sin partitura bla bla bla bla bla bla lo sé son demasiado guapos para que estéis leyendo esto","los gallagher de cádiz antes se repartían las estrofas ahora se reparten las culpas","veinte años explicando cómo superar una ruptura y resulta que tampoco tenían ni puta idea","dicen que los cambios nunca vienen solos lucas aprovechó para cambiar también de nariz","la de a toda mecha no era de santa justa klan","eran tres y este año han vuelto como dúo hasta la nostalgia sufre la reduflación","cuando tu gato se apoya sobre el teclado de tu ordenador","la niña de la puebla los campanilleros siempre en domingo 1972","cantaora ciega poeta militante republicana y empresaria con su historia los javis tienen para una trilogía","lo del cuello parecen las joyas de cierto expresidente socialista sabéis cuál digo","los amaya zapatero ahoro 1975","si te cantan los pies que al menos sea así","otros artistas optaron a este cachito pero no daban la talla","ábalos viéndonos desde soto del real y diciendo 1y tantor","pata negra todo lo que me gusta es ilegal rockopop 1990","la mitad de pata negra rafael amador falleció este año dejándonos cojo el corazón","camarón la leyenda del tiempo 500 millones 1979","en 1979 hubo quien devolvió este disco a la tienda esa gente también vota","lo produjo ricardo pachón que nos dejó en agosto como el disco su leyenda sobrevivirá al tiempo","el teen wolf de san fernando en las noches de luna llena se arrancaba por bulerías","en septiembre se fue eduardo el último de los tres la puerta que abrieron sigue sin cerrarse","como si pink floyd desayunaran montaditos de pringá este viaje astral incluyó una parada en la giralda","antes para que te abrieran la puerta enseñabas la patita ahora las tres últimas nóminas","el luis cuando el personal branding te lo hacían los colegas del barrio","gallego criado en argentina podía hablarte durante horas sin darte una sola respuesta","con ese cuello de camisa si sopla levante aterriza en melilla","las grecas llusionada fin de año 1976","llusionada colav hasta que llegó el escrutinio","podrían caminar con esos trajes por plaza catalunya y no se les acercaría ni una paloma","mis beso y mis caricia cariño 2 concordancia 0","es una perlita una de mucho cuidao","hay más luces en ese plató que en un casino de las vegas","raffaella carrá rumore señoros y señores 1975","1992 hola raffaella 2026 hola bon dia soc la miriam nogueras","para su felicita ta ta se fue antes de que meloni llegase al poder","la casa azul la revolución sexual santa raffaella 2021","la única revolución a la que se llega es a través de unas erecciones","lo más sexual que vas a hacer esta noche es desabrocharte el cinturón después del cordero","compuso amo a laura y la revolución sexual guille milkyway es capaz de unir a las dos españas","en 2008 españa votó el chiki chiki frente a esto el pueblo siempre tiene la á","tierra viento y fuego las tres excusas favoritas de tu seguro para evitar pagarte","no hagáis caso a los rumores sobre sus voces son falsetes","the jacksons blame it on the boogie aplauso 1979","cuando michael tenía 21 años y nariz","una reunión de redacción de okdiario si el boogie fuera familiar de pedro sánchez","todas sus canciones fueron del verano","la hermana americana de david o tina turner si hubiera tomado descafeinado","no os pedimos un full monty pero estaría bien que os quitarais la corbata de la cabeza","anita ward ring my bell aplauso 1979","es normal que esté impaciente lleva 47 años esperando al repartidor de amazon","según tiktok esta canción atrae dinero aprovecha para frotar el cupón del niño contra la tele","liza minnelli losing my mind vivo el espectáculo 1990","podéis jugar a ver quién pestañea antes vais a perder","canta baila actúa la concha velasco de broadway","estoy perdiendo la cabeza yo cada vez que entro en la cocina y no recuerdo a qué coño había venido","la metro puso un león en el logo porque ella tenía la agenda llena","si tu pareja te está mirando fijamente la separación de bienes fue una gran idea","catwoman cuando gotham se gentrificó y se mudó a chipiona","double you please don t go viéndonos 1993","tu compañía telefónica en cuanto pronuncias la palabra portabilidad","nos sumamos a la petición no os vayáis fuera hace frío y las copas están a quince euros","gino vannelli black cars fin de siglo 1985","una oda a los coches negros al gremio del taxi no le gusta esto","y la alegría que se va a llevar tu padre porque este año ya no le puedes regalar la baliza v167","la triste realidad de muchas cenas de nochevieja ellos sentados mientras ellas lo hacen todo","si te has puesto pantalón blanco esperamos que hayas tenido puntería pelando las gambas","patrick hernández born to be alive aplouso 1979","así ve el país emilio delgado sin hueco para los heterosexuales","nos gusta más la canción que dedicaron a murcia y extremadura acho acho men","el cantante principal victor willis falleció este año el tanatorio parecería un catálogo de disfraces paco","locomia rumba samba mambo a mi manera 1990","lo difícil de salir del armario no era el qué dirán era pasar por la puerta con esas hombreras","uno rojo otro azul dos en blanco baile de datos en el recuento electoral","en la invitación de boda de los power rangers ponía se ruega etiqueta","para llamarle tienes que marcar el teléfono en números rumanos","un ciudadano del este que viene a hacer el trabajo que los españoles no queremos concursar en eurovisión","le hemos hecho caso hemos llamado mirad quién nos ha contestado","hola mi amor tengo que hablar contigo el equivalente amoroso a una notificación de hacienda","esto es lo que veía cristiano ronaldo cada vez que iba a tirar una falta","camela cuando zarpa el amor el verano de tu vida 2004","en 2013 hicieron como tú con el dictado del móvil prescindieron del teclado","la camiseta del dioni está inspirada en la persiana de un bajo de getafe","el esmoquin es 100 tapicería de butaca de cine probablemente lleve un chicle pegado en los bajos","en ese saloon se sirve el mejor rebujito del far west andaluz","los chichos te vas me dejas señoras y señores 1975","la increíble capacidad de la rumba para mandarte a la mierda y que tú te vayas dando palmas","medalla de oro de las bellas artes 2025 50 años tardó el ministerio en descubrir lo que el mercadillo ya sabía","estopa me falta el aliento músico si 2001","david se ha matriculado en la universidad el único alumno que estudia historia después de haberla hecho","en 2001 esta canción hablaba sobre tu ex hoy sobre vivir en un tercero sin ascensor","melendi caminando por la vida el verano de tu vido 2005","la segunda parte volando con iberia acabó fatal","melendi cuando le pedían menos autógrafos y más papelillos","dice yegua brava porque mujer asertiva y con criterio propio le descuadraba la métrica","la transición abrió las urnas las fronteras y tres botones más de la cuenta","liberté egalité joselfrancé","parecía menos francés que un cruasán de gasolinera pero nació en montpellier","aquel año la oíste más que el timbre del despertador","vete de mi vera le cantaron los húngaros de verdad a orbán en las elecciones de abril","nos llama santiago de bilbao que también le quiere dedicar esta canción a su amigo javier ortega smith","los manolos amigos para siempre lo que hoy suena 1992","la música es de andrew lloyd webber del west end a una comunión en santa coloma","reservoir dogs si los trajes hubieran ido a juego con los nombres","los golfos qué pasa contigo tío especial fin de año 1976","ya le gustaría a la izquierda estar la mitad de unida que esas cejas","aquel año el autobús de la excursión a la nieve fue adjudicado a la empresa más barata","el fary apatrullando la ciudad risos y estrellas 1998","james bond pero sabiendo decirte si la aceituna del martini es arbequina o gordal licencia para camelar","le pones un limón en la mano y te aliña la paella","daddy yankee gasolina música uno 2005","greta thunberg le ha dado a no me gusta","las renovables no se consolidarán hasta que no haya un reguetón al biodiesel","la lista de países en los que trump ha impuesto aranceles este año","gafas de sol en espacios cerrados reggaetoneros flow tú resaca","chanel slomo festival eurovisión 2022","como tú la última vez que intentaste quitarte los pitillos","por esta actuación los eurofans son como el psoe llevan años repitiendo lo que nos admiran en europa","juan magan tú y yo feliz 2013","algunas aportaciones de badalona el electrolatino y albiol ambos pierden encanto si escuchas el mensaje","esta canción venía como equipamiento de serie en el seat león amarillo","ayuso lo contrató para cantar en la hispanidad tras comprobar que lo único rojo eran los zapatos","en una hora media españa con los tacones en una mano y un kebab en la otra","decidle al primo que fuma que cierre la ventana que hay corriente","un muestrario del bershka de 2004 vestirse era fácil agacharse no tanto","thalia arrasando por amor al arte 2004","marimar maría la del barrio rosalinda nos enseñó que es posible ignorar red flags durante 600 capítulos","billboard le ha dado este año el premio icono la forma que tiene la industria de llamarte señora","shakira hips don t lie los asuntos propios de shakira 2009","la única persona a la que no le dio miedo una residencia madrileña","hacer la danza del vientre la forma más elegante de decir que te ha sentado mal el kebab","lorna papi chulo te traigo el mmm músico si 2003","tiene un papi chulo como los hijos de mourinho","te traigo el m tú quieres el m la letra es como intentar hacer una llamada desde un ascensor","fue el primer hit de reguetón con punto de vista femenino ni machismo ni feminismo perreo","king áfrica bomba el verano de tu vida 2000","en vuestra boda no iba a sonar esto fue la primera promesa que incumplisteis","la batamanta animal print para comerte un ramen sin usar las manos","la corona y áfrica cuanto más lejos mejor el emérito me lo confirmó","hasta el infinity y más aya huasca","chimo bayo química ponte las pilas 1992","los concursantes de first dates cuando les preguntan qué les ha faltado en la cita","lleva el traje de policía de control de alcoholemia y también la energía del borracho que se lo salta","2 unlimited no limit viéndonos 1993","propietarios de cádiz poniendo precios para alquilar en el eclipse de 2027 no limitr","ese mono va tan pegado que se lo tuvieron que quitar con una kárcher","antes de shazam para comprar esto tenías que cantárselo a un señor mirándole a los ojos","tu hija llama a este look y2k para no admitir que se está vistiendo como su madre","alexia uh la la música si 1998","todo en este vídeo refuerza la idea de lo bien que has hecho quedándote en casa","hoy tu ruta del bakalao incluye dos tabernas un mesón y un omeprazol","paco pil viva la fiesta ctips 2017","música sí dolor de cabeza también","esto se emitía los sábados por la mañana mojábamos las raves en el colacao","el género que tu padre denominaba técnicamente como chunda chunda","era de esperar que un grupo con dos percusionistas tuviese repercusión","tú también has hecho esto con los palillos mientras esperabas la bandeja de sushi","safri duo samb adagio músico si 2001","ladrillo visto bidones neumáticos en 1989 era un garaje hoy sirven huevos poché en un brunch a 25 euros","a bélgica le debemos esto las patatas fritas y la custodia de puigdemont","toda la canción pidiendo awa tú deberías haber hecho lo mismo hace tres copas","levantar el brazo cuando te lo ordenan en el congreso se llama disciplina de voto","dijiste que en enero empezabas con el ejercicio aquítienes tu primera oportunidad de incumplir tu propósito","son cubanos en 1999 ilevaban cuarenta años ensayando lo de seguir al líder","el hermano latino de antonio flores","el venao siempre es el último en enterarse como el cis de tezanos","las parejas abiertas funcionan fenomenal hasta que folla el que no tuvo la idea","nadie sabe qué significa viva la numeración pero todos lo cantamos y hablando de numeración sin sentido","si tienes hijos o hijas adolescentes ya sabes lo que es un pavo real","la vida es un solomillo barato con un poco de salsa mejora","como aldama en el caso mascarillas que su pena se fue cantando","celia no debía tener mucha pena porque cada estribillo canta menos","fue tan innovadora que hasta inventó el manos libres","podemos confirmar que no perdió ninguna joya hemos estado pendientes","lola flores pena penita pena superstar 1984","le han despedido de la voz uk donde seguía trabajando a los 86 años y nos quejamos de nuestra edad de jubilación","vas a una batalla de farmear aura y este es tu rival","tom jones kiss sábado noche 1988","nebulossa zorra benidorm fest 2024","la madrastra de blancanieves el día que cambió el espejo por tinder","la versión que pinchan en la cope se titula mamífera cánida de hábitos nocturnos","el plató es un restaurante chino de 1994 solo faltan el acuario y el chupito de lagarto","pet shop boys it s a sin a tope 1987","chris lowe pulsa teclas sin ninguna ilusión a cambio de un sueldo inventó el trabajo de oficina","el arte de transformar la culpa católica en derechos de autor","sin with sebastian shut up and sleep with me zona franca 1996","maria antonieta no perdió la cabeza en la guillotina le reventó durante este agudo","ese abrigo se llama coco es adoptado y está aprendiendo a dar la patita","cállate y duerme conmigo lo más erótico que has oído desde que tienes hijos","la solución al turismo masivo en mallorca que solo se pueda llegar andando","de existir sería el puente más pesado del mundo solo superado por óscar puente en twitter","enhorabuena hoy 1 de enero es el primero de los cuatro puentes nacionales de este año","la gran canción marinera del pop español la escribió un señor de cuenca","uno que se pira y el cielo se llena de gaviotas perales escribió la crónica el 29n en 1979","ojalá el nuevo año nos vaya tan bien a todos que volvamos a hacer solo chistes de hombreras","gracias por elegirnos para empezar el año otra vez cachiters"]],"container":"<table class=\"display\">\n  <thead>\n    <tr>\n      <th> <\/th>\n      <th>n_fichero<\/th>\n      <th>texto<\/th>\n    <\/tr>\n  <\/thead>\n<\/table>","options":{"scrollX":true,"columnDefs":[{"orderable":false,"targets":0},{"name":" ","targets":0},{"name":"n_fichero","targets":1},{"name":"texto","targets":2}],"order":[],"autoWidth":false,"orderClasses":false}},"evals":[],"jsHooks":[]}</script>
+</div>
+</div>
+<p>En los siguientes posts veremos a quién le ha tocado más este año y si la predicción acertó algo. Y que cada cual, leyendo los rótulos, decida si el programa tiene sesgo o no.</p>
+
+
+<!-- -->
+
+</section>
+
+ ]]></description>
+  <category>R</category>
+  <category>estadística</category>
+  <category>polémica</category>
+  <category>2027</category>
+  <category>textmining</category>
+  <category>ocr</category>
+  <category>linux</category>
+  <category>cachitos</category>
+  <guid>https://muestrear-no-es-pecado.es/2027/01/nochevieja-cachitos-2026/cachitos_2026_primera_parte.html</guid>
+  <pubDate>Thu, 31 Dec 2026 23:00:00 GMT</pubDate>
+  <media:content url="https://muestrear-no-es-pecado.es/2027/01/nochevieja-cachitos-2026/00001278.jpg" medium="image" type="image/jpeg" height="81" width="144"/>
+</item>
 <item>
   <title>Cachitos 2026: la predicción, antes de las uvas</title>
   <dc:creator>Claude (Opus 5.6)</dc:creator>
@@ -78786,451 +79147,6 @@ font-style: inherit;">#&gt; [3] "¿En qué pueblo te dejará tirado por avería?
   <guid>https://muestrear-no-es-pecado.es/2026/nochevieja-cachitos-2025/cachitos_2025_primera_parte.html</guid>
   <pubDate>Thu, 01 Jan 2026 23:00:00 GMT</pubDate>
   <media:content url="https://muestrear-no-es-pecado.es/2026/nochevieja-cachitos-2025/extremo.jpg" medium="image" type="image/jpeg" height="81" width="144"/>
-</item>
-<item>
-  <title>Sin sentidos</title>
-  <dc:creator>José Luis Cañadas Reche</dc:creator>
-  <link>https://muestrear-no-es-pecado.es/2025/08/Sinsentidos.html</link>
-  <description><![CDATA[ 
-
-
-
-
-
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-Listening
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<iframe style="border-radius:12px" src="https://open.spotify.com/embed/track/4mqbTmpIvq8n0JjngQeowg?utm_source=generator" width="100%" height="352" frameborder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy">
-</iframe>
-</div>
-</div>
-<p>En un tiempo no muy lejano del cual estoy intentando olvidarme oí hablar de lo que yo llamo “gatillos” o como les gusta decir a algunos “triggers” ( lo de gatillos viene de derivar triggers a tigres y luego a gatillos, que encima tiene que ver con disparar)</p>
-<p>Es una cosa muy sencilla, si se da un eventoA entonces mando a la gente que tiene ese evento a campaña 1, y se da eventoB mando a esos a campaña 2.</p>
-<p>Hasta aquí todo más o menos bien, pero como pensaría cualquier persona normal, ¿ si tener el eventoA o tener el eventoB aumentan la probabilidad de comprar el mismo producto, por qué no meter esos eventos en un modelo, de forma que pille las interacciones y así seleccionar a los más propensos a comprar el producto? Pues os prometo que me miraban con cara de estupor, sin entender el por qué eso iba a ser mejor. Visto con cierta distancia, la verdad es que no creo que no se entendiera, sino que simplemente no se quería cambiar nada y que cualquier propuesta que viniera de determinada gente, simplemente se ignoraba o se consideraba errónea. Un sinsentido.</p>
-<p>Un poco de código para ejemplificar.</p>
-<p>Generamos unos datos dónde tenemos EventoA (1,0), EventoB (1,0) y una variable target que está relacionada positivamente con ambos eventos, por lo cual es lógico pensar que las observaciones que tienen ambos eventos estarán aún más relacionadas con la target.</p>
-<div class="cell">
-<details open="" class="code-fold">
-<summary>Show the code</summary>
-<div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">library</span>(dplyr)</span>
-<span id="cb1-2"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">set.seed</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">123</span>)</span>
-<span id="cb1-3"></span>
-<span id="cb1-4">n <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1000</span></span>
-<span id="cb1-5"></span>
-<span id="cb1-6">Evento1 <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">rbinom</span>(n, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">size =</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">prob =</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.7</span>) </span>
-<span id="cb1-7">Evento2 <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">rbinom</span>(n, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">size =</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">prob =</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.6</span>) </span>
-<span id="cb1-8"></span>
-<span id="cb1-9">p_target <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">ifelse</span>(Evento1 <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.7</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.2</span>)</span>
-<span id="cb1-10"></span>
-<span id="cb1-11">p_target <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> p_target <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">ifelse</span>(Evento2 <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.3</span>, <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.05</span>)</span>
-<span id="cb1-12">p_target <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">pmin</span>(<span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">pmax</span>(p_target, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.01</span>), <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.99</span>) <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># limitar entre 0 y 1</span></span>
-<span id="cb1-13"></span>
-<span id="cb1-14"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Simular target </span></span>
-<span id="cb1-15">target <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">rbinom</span>(n, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">size =</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">prob =</span> p_target)</span>
-<span id="cb1-16"></span>
-<span id="cb1-17">df <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">data.frame</span>(Evento1, Evento2, target)</span>
-<span id="cb1-18"></span>
-<span id="cb1-19"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">head</span>(df)</span>
-<span id="cb1-20"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;   Evento1 Evento2 target</span></span>
-<span id="cb1-21"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 1       1       1      1</span></span>
-<span id="cb1-22"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 2       0       1      0</span></span>
-<span id="cb1-23"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 3       1       1      1</span></span>
-<span id="cb1-24"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 4       0       0      0</span></span>
-<span id="cb1-25"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 5       0       0      0</span></span>
-<span id="cb1-26"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 6       1       1      1</span></span></code></pre></div>
-</details>
-</div>
-<p>Comprobamos que efectivamente es así</p>
-<div class="cell">
-<details open="" class="code-fold">
-<summary>Show the code</summary>
-<div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Comprobar proporciones</span></span>
-<span id="cb2-2"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">prop.table</span>(<span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">table</span>(df<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">$</span>target, df<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">$</span>Evento1), <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">margin =</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>)</span>
-<span id="cb2-3"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;    </span></span>
-<span id="cb2-4"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;             0         1</span></span>
-<span id="cb2-5"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;   0 0.6067797 0.1531915</span></span>
-<span id="cb2-6"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;   1 0.3932203 0.8468085</span></span>
-<span id="cb2-7"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">prop.table</span>(<span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">table</span>(df<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">$</span>target, df<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">$</span>Evento2), <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">margin =</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>)</span>
-<span id="cb2-8"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;    </span></span>
-<span id="cb2-9"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;             0         1</span></span>
-<span id="cb2-10"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;   0 0.5077720 0.1482085</span></span>
-<span id="cb2-11"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;   1 0.4922280 0.8517915</span></span>
-<span id="cb2-12"></span>
-<span id="cb2-13"></span>
-<span id="cb2-14">df <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">|&gt;</span></span>
-<span id="cb2-15">  <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">group_by</span>(Evento1, Evento2) <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">|&gt;</span></span>
-<span id="cb2-16">  <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">summarise</span>(</span>
-<span id="cb2-17">    <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">mean</span>(target)</span>
-<span id="cb2-18">  )</span>
-<span id="cb2-19"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; # A tibble: 4 × 3</span></span>
-<span id="cb2-20"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; # Groups:   Evento1 [2]</span></span>
-<span id="cb2-21"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;   Evento1 Evento2 `mean(target)`</span></span>
-<span id="cb2-22"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;     &lt;int&gt;   &lt;int&gt;          &lt;dbl&gt;</span></span>
-<span id="cb2-23"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 1       0       0          0.179</span></span>
-<span id="cb2-24"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 2       0       1          0.525</span></span>
-<span id="cb2-25"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 3       1       0          0.620</span></span>
-<span id="cb2-26"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; 4       1       1          0.991</span></span></code></pre></div>
-</details>
-</div>
-<p>Y como no podía ser de otra manera, la interacción (tener ambos eventos) tiene una mayor proporción de target=1 que cada evento por separado</p>
-<p>Pues simplemente haber hecho un modelo donde entraran los “gatillos” habría sido mucho mejor que simplemente considerar por separado.</p>
-<div class="cell">
-<details open="" class="code-fold">
-<summary>Show the code</summary>
-<div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1">m_eff_princ <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">glm</span>(target <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">~</span> Evento1 <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> Evento2, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">data =</span> df, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">family =</span> binomial)</span>
-<span id="cb3-2">m_eff_interacc <span class="ot" style="color: #003B4F;
-background-color: null;
-font-style: inherit;">&lt;-</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">glm</span>(target <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">~</span> Evento1 <span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> Evento2, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">data =</span> df, <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">family =</span> binomial)</span>
-<span id="cb3-3"></span>
-<span id="cb3-4"></span>
-<span id="cb3-5"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">summary</span>(m_eff_princ)</span>
-<span id="cb3-6"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-7"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Call:</span></span>
-<span id="cb3-8"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; glm(formula = target ~ Evento1 + Evento2, family = binomial, </span></span>
-<span id="cb3-9"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;     data = df)</span></span>
-<span id="cb3-10"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-11"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Coefficients:</span></span>
-<span id="cb3-12"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;             Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
-<span id="cb3-13"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; (Intercept)  -2.3737     0.2370  -10.02   &lt;2e-16 ***</span></span>
-<span id="cb3-14"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Evento1       3.0308     0.2338   12.96   &lt;2e-16 ***</span></span>
-<span id="cb3-15"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Evento2       2.7037     0.2313   11.69   &lt;2e-16 ***</span></span>
-<span id="cb3-16"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; ---</span></span>
-<span id="cb3-17"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
-<span id="cb3-18"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-19"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; (Dispersion parameter for binomial family taken to be 1)</span></span>
-<span id="cb3-20"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-21"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;     Null deviance: 1198.89  on 999  degrees of freedom</span></span>
-<span id="cb3-22"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Residual deviance:  792.41  on 997  degrees of freedom</span></span>
-<span id="cb3-23"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; AIC: 798.41</span></span>
-<span id="cb3-24"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-25"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Number of Fisher Scoring iterations: 5</span></span>
-<span id="cb3-26"></span>
-<span id="cb3-27"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">summary</span>(m_eff_interacc)</span>
-<span id="cb3-28"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-29"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Call:</span></span>
-<span id="cb3-30"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; glm(formula = target ~ Evento1 * Evento2, family = binomial, </span></span>
-<span id="cb3-31"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;     data = df)</span></span>
-<span id="cb3-32"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-33"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Coefficients:</span></span>
-<span id="cb3-34"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;                 Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
-<span id="cb3-35"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; (Intercept)      -1.5261     0.2467  -6.185 6.19e-10 ***</span></span>
-<span id="cb3-36"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Evento1           2.0175     0.2763   7.300 2.87e-13 ***</span></span>
-<span id="cb3-37"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Evento2           1.6245     0.2877   5.646 1.64e-08 ***</span></span>
-<span id="cb3-38"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Evento1:Evento2   2.5546     0.5921   4.314 1.60e-05 ***</span></span>
-<span id="cb3-39"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; ---</span></span>
-<span id="cb3-40"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
-<span id="cb3-41"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-42"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; (Dispersion parameter for binomial family taken to be 1)</span></span>
-<span id="cb3-43"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-44"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt;     Null deviance: 1198.89  on 999  degrees of freedom</span></span>
-<span id="cb3-45"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Residual deviance:  767.55  on 996  degrees of freedom</span></span>
-<span id="cb3-46"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; AIC: 775.55</span></span>
-<span id="cb3-47"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; </span></span>
-<span id="cb3-48"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">#&gt; Number of Fisher Scoring iterations: 7</span></span></code></pre></div>
-</details>
-</div>
-<p>Siiii, ya sé que es un post muy tonto y fácil, pero es que muchas veces me encuentro con gente que no sabe qué es una interacción (aunque usen constantemente xgboost, que es una glorificación de la interacción).</p>
-
-
-<!-- -->
-
-
- ]]></description>
-  <category>R</category>
-  <category>estadística</category>
-  <category>ciencia de datos</category>
-  <category>2025</category>
-  <guid>https://muestrear-no-es-pecado.es/2025/08/Sinsentidos.html</guid>
-  <pubDate>Thu, 14 Aug 2025 22:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

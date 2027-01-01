@@ -1,0 +1,152 @@
+---
+title: Cachitos 2026. Primera parte
+date: '2027-01-01'
+categories: 
+  - R
+  - estadística
+  - polémica
+  - '2027'
+  - textmining
+  - ocr
+  - linux
+  - cachitos
+description: 'Bajar Nochevieja a Cachitos 2026 y sacar los rótulos con mplayer, imagemagick y tesseract'
+execute: 
+  message: false
+  warning: false
+  echo: true
+format:
+  html:
+    toc: true
+    fig-height: 5
+    fig-dpi: 300
+    fig-width: 9
+    fig-align: center
+    code-tools: true
+knitr:
+  opts_chunk:
+    out.width: 80%
+    collapse: true
+    comment: "#>"
+image: "00001278.jpg"
+resources:
+  - extract_subtitles.sh
+  - limpiar_rotulos.R
+  - 2026_txt_unido.csv
+---
+
+Como todos los años, toca hacer el análisis de los rótulos de *Nochevieja a Cachitos*, y lo primero es sacarlos.
+
+Este año hay una novedad. Le pedí a Claude que se mojara antes de las uvas y dejamos publicada [una predicción](/2026/12/cachitos-2026-prediccion/index.html) de cuántos rótulos le iban a caer a cada político. Para ver si acierta hay que contar igual que siempre, así que la extracción es la de otros años, un fotograma de cada 200, el mismo recorte y el mismo OCR.
+
+Este post es casi idéntico al del [año pasado](/2026/nochevieja-cachitos-2025/cachitos_2025_primera_parte.html). Lo que cambia es cómo me bajo el vídeo, que ahora es más fácil.
+
+## Requisitos
+
+-   Un sistema operativo GNU/Linux. En mi caso Omarchy, una distro basada en Arch.
+-   `yt-dlp` para bajar el vídeo de RTVE Play.
+-   `mplayer` para sacar uno de cada 200 fotogramas.
+-   `imagemagick` para achicar los fotogramas, recortar la zona del rótulo y ponerla en negativo.
+-   `parallel` para usar varios hilos del ordenador a la vez.
+-   `tesseract`, con el idioma español, para pasar de imagen a texto.
+
+## Bajar el vídeo
+
+Otros años usaba un plugin del navegador para pillar el `m3u8` del vídeo. Pues no hacía falta, con `yt-dlp` le das la dirección de la página de RTVE Play y listo.
+
+Ojo, que casi todos los años el programa se llama igual, "Nochevieja a cachitos". Lo que distingue a cada uno es el número del final de la dirección. El de 2026 es el 17379654.
+
+``` bash
+cd ~/proyecto_cachitos/video
+
+yt-dlp -N 8 -f hls-4995 --remux-video mkv -o "2026_cachitos.%(ext)s" \
+  "https://www.rtve.es/play/videos/cachitos-de-hierro-y-cromo/nochevieja-cachitos-2026/17379654/"
+```
+
+`-f hls-4995` es la versión a 1920x1080 y `-N 8` baja ocho trozos a la vez. Son 6,9 GB y 3 horas y 16 minutos de programa.
+
+## El script
+
+Está todo en [`extract_subtitles.sh`](extract_subtitles.sh) y se ejecuta con `./extract_subtitles.sh 2026`. Vamos por partes.
+
+### Extracción de fotogramas
+
+`mplayer` reproduce el vídeo sin sonido y a toda velocidad, y guarda en jpg una imagen cada 200 fotogramas. Como el vídeo va a 25 fotogramas por segundo, sale una imagen cada 8 segundos.
+
+``` bash
+mplayer -vf framestep=200 -framedrop -nosound -lavdopts threads=8 $video_file \
+  -speed 100 -vo jpeg:outdir=${ANNO}_jpg
+```
+
+### Recorte de la zona del rótulo
+
+Primero achico las imágenes y luego recorto el cacho donde salen los rótulos. Las coordenadas son las de siempre, que en su día saqué por prueba y error.
+
+``` bash
+find . -name '*.jpg' | parallel -j 8 mogrify -resize 642x480 {}
+
+find . -name '*.jpg' | parallel -j 8 convert {} -crop 460x50+90+285 +repage -compress none -depth 8 {}.subtitulo.tif
+```
+
+Y lo pongo en negativo, que al OCR le va mejor con letras oscuras sobre fondo claro.
+
+``` bash
+find . -name '*.tif' | parallel -j 8 convert {} -negate -fx "'.8*r+.8*g+0*b'" -compress none -depth 8 {}
+```
+
+### Reconocimiento óptico de caracteres
+
+`tesseract` lee cada recorte y deja un fichero de texto. Los que tienen menos de 10 bytes los borro, porque ahí no había rótulo.
+
+``` bash
+find . -name '*.tif' | parallel -j 8 tesseract -l spa {} {}
+
+mkdir -p $txt_dir
+mv *.txt $txt_dir
+find $txt_dir -name '*.txt' -size -10c -delete
+```
+
+## Un ejemplo
+
+Este es el fotograma 1278, ya achicado.
+
+![Fotograma 1278](00001278.jpg){fig-alt="Actuación con fuegos artificiales y un rótulo que compara a los eurofans con el PSOE"}
+
+Este es el recorte en negativo que se le pasa al OCR.
+
+![Recorte en negativo](00001278_subtitulo.png){fig-alt="El rótulo recortado, con letras oscuras sobre fondo claro"}
+
+Y esto es lo que lee `tesseract`.
+
+```{r}
+cat(readLines("00001278.txt"), sep = "\n")
+```
+
+## Los rótulos, para quien los quiera
+
+De los 1472 fotogramas han salido 793 ficheros con algo de texto. Los he juntado y les he pasado la misma limpieza del año pasado: fuera los de 30 caracteres o menos, y fuera los que son casi iguales que el anterior, porque un rótulo que dura más de 8 segundos sale en dos fotogramas seguidos. El código está en [`limpiar_rotulos.R`](limpiar_rotulos.R).
+
+El resultado es un csv que os podéis bajar: [`2026_txt_unido.csv`](2026_txt_unido.csv).
+
+```{r}
+library(tidyverse)
+
+rotulos <- read_csv("2026_txt_unido.csv")
+
+nrow(rotulos)
+
+rotulos |>
+  select(n_fichero, texto)
+```
+
+No está perfecto. Se cuelan títulos de canciones largos y el OCR se equivoca de vez en cuando, pero para jugar un rato vale.
+
+Aquí se puede buscar. El número del fichero es el del fotograma, y si lo multiplicas por 8 tienes, más o menos, el segundo del programa en el que sale.
+
+```{r}
+rotulos |>
+  select(n_fichero, texto) |>
+  DT::datatable(options = list(scrollX = TRUE))
+```
+
+En los siguientes posts veremos a quién le ha tocado más este año y si la predicción acertó algo. Y que cada cual, leyendo los rótulos, decida si el programa tiene sesgo o no.
