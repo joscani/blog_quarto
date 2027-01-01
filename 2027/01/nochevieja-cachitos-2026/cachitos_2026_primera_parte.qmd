@@ -28,10 +28,14 @@ knitr:
     out.width: 80%
     collapse: true
     comment: "#>"
-image: "00001278.jpg"
+image: "nivel_feijoo.jpg"
 resources:
   - extract_subtitles.sh
   - limpiar_rotulos.R
+  - extraer_1fps.sh
+  - rotulos_1fps.py
+  - comparar_extracciones.py
+  - anadir_rotulos.R
   - 2026_txt_unido.csv
 ---
 
@@ -122,30 +126,48 @@ Y esto es lo que lee `tesseract`.
 cat(readLines("00001278.txt"), sep = "\n")
 ```
 
+## Juntar y limpiar
+
+De los 1472 fotogramas han salido 793 ficheros con algo de texto. Los he juntado y les he pasado la misma limpieza del año pasado: fuera los de 30 caracteres o menos, y fuera los que son casi iguales que el anterior, porque un rótulo que dura más de 8 segundos sale en dos fotogramas seguidos. El código está en [`limpiar_rotulos.R`](limpiar_rotulos.R). Quedan 675.
+
+## Los que se nos escapaban
+
+Una imagen cada 8 segundos está bien, pero hay rótulos que duran 5 o 6. Así que he repetido la extracción con un fotograma por segundo, a ver si se nos escapaba alguno. Pues sí, 19. Este es uno de ellos.
+
+![Nivel Feijóo](nivel_feijoo.jpg){fig-alt="Actuación en el programa Tocata con el rótulo: Inglés, nivel Feijóo, completamente inventado"}
+
+Para no eternizarme he usado `ffmpeg` y le he dejado a la gráfica del portátil el trabajo de descomprimir el vídeo.
+
+``` bash
+ffmpeg -hwaccel cuda -hwaccel_output_format cuda -i 2026_cachitos.mkv -an \
+  -vf "fps=1:start_time=0:round=up,hwdownload,format=nv12,crop=1400:170:256:826" \
+  -q:v 2 -start_number 0 2026_1fps_jpg/%05d.jpg
+```
+
+Ahí ya va el recorte de la franja del rótulo, sin achicar. El script entero es [`extraer_1fps.sh`](extraer_1fps.sh), que reparte el vídeo entre las dos gráficas que tiene mi portátil. Luego, con [`rotulos_1fps.py`](rotulos_1fps.py), se busca la línea rosa que llevan encima los rótulos de este año y se pasa el OCR una sola vez por rótulo.
+
+Tres de los 19 no es que duraran poco, es que salían en espejo. El OCR leía cosas como "olliupod sb obot". Dándole la vuelta a la imagen, uno de ellos dice "Somos los guionistas del programa. No nos hemos currado 300 rótulos para que te duermas ahora".
+
+Para corregir la predicción seguiré usando la extracción de siempre, que es lo que dijimos. Si no, estaría contando con más rótulos que otros años.
+
 ## Los rótulos, para quien los quiera
 
-De los 1472 fotogramas han salido 793 ficheros con algo de texto. Los he juntado y les he pasado la misma limpieza del año pasado: fuera los de 30 caracteres o menos, y fuera los que son casi iguales que el anterior, porque un rótulo que dura más de 8 segundos sale en dos fotogramas seguidos. El código está en [`limpiar_rotulos.R`](limpiar_rotulos.R).
-
-El resultado es un csv que os podéis bajar: [`2026_txt_unido.csv`](2026_txt_unido.csv).
+Están todos en un csv que os podéis bajar: [`2026_txt_unido.csv`](2026_txt_unido.csv). La columna `segundo` dice en qué momento del programa sale cada uno, más o menos, y `extraccion` de cuál de las dos viene.
 
 ```{r}
 library(tidyverse)
 
 rotulos <- read_csv("2026_txt_unido.csv")
 
-nrow(rotulos)
-
 rotulos |>
-  select(n_fichero, texto)
+  count(extraccion)
 ```
 
 No está perfecto. Se cuelan títulos de canciones largos y el OCR se equivoca de vez en cuando, pero para jugar un rato vale.
 
-Aquí se puede buscar. El número del fichero es el del fotograma, y si lo multiplicas por 8 tienes, más o menos, el segundo del programa en el que sale.
-
 ```{r}
 rotulos |>
-  select(n_fichero, texto) |>
+  select(segundo, texto) |>
   DT::datatable(options = list(scrollX = TRUE))
 ```
 
